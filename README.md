@@ -15,7 +15,7 @@ Built with SwiftUI and WidgetKit. No accounts, no API keys, no third-party code.
 
 **One typeface, one accent, one black plate.** Each day is a quiet grouped list. Scores sit on a black plate, live play is the only thing in red, and each club shows as a thin edge in its real home kit, stripes included.
 
-**Today first.** The window opens on today's games. The day bar under the header jumps between matchdays and pins under the toolbar as you scroll. Days that are finished collapse to compact results.
+**Today first.** The window opens sized to the whole matchweek, with today selected and softly highlighted. The day bar under the header jumps between matchdays and pins under the toolbar as you scroll. Days that are finished collapse to compact results.
 
 **Your club.** Pick a club and its games get the spotlight, the menu bar, the small widget and goal alerts.
 
@@ -48,6 +48,16 @@ Built with SwiftUI and WidgetKit. No accounts, no API keys, no third-party code.
 4. To add a widget, right-click the desktop, choose **Edit Widgets**, and search for "Matchweek". macOS lists it only after the app has launched once with valid signing.
 
 Notification permission is requested once you pick a club or turn goal alerts on.
+
+## Install
+
+To put Matchweek in `/Applications` (so Spotlight, Raycast and Launchpad find it), run:
+
+```
+./scripts/install.sh
+```
+
+It builds a universal Release version, replaces the installed copy and relaunches it. Run it again after pulling changes to update. Settings and your club are kept, because they live in the shared app group, not in the app.
 
 ## Keyboard shortcuts
 

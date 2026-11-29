@@ -8,14 +8,13 @@ struct ContentView: View {
     @AppStorage(SettingsKey.hasSeenClubPicker, store: AppGroup.defaults) private var hasSeenClubPicker = false
 
     @State private var titleInToolbar = false
-    /// A day the viewer just jumped to, held until they scroll by hand.
-    @State private var jumpedDay: Date?
-    /// Each day group's top edge and the pinned bar's bottom edge, in the scroll view's
-    /// visible coordinates. The selected day is the last one whose top has reached the bar.
-    @State private var dayTops: [Date: CGFloat] = [:]
-    @State private var barBottom: CGFloat = 0
+    /// The day picked in the day bar. Only a click or arrow key changes it; scrolling
+    /// leaves it alone. Opening the current week picks today (or the next matchday).
+    @State private var selectedDay: Date?
+    /// The pinned bar's height, so a jump lands the day just under it.
     @State private var barHeight: CGFloat = 42
-    @State private var atBottom = false
+    /// The day just jumped to, briefly highlighted so the jump is visible either way.
+    @State private var flashDay: Date?
     /// Launch-time fit: the window grows (once) to show the whole matchweek.
     @State private var window: NSWindow?
     @State private var contentHeight: CGFloat = 0
@@ -43,18 +42,8 @@ struct ContentView: View {
             .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 46 } action: { _, past in
                 withAnimation(.easeOut(duration: 0.2)) { titleInToolbar = past }
             }
-            .onScrollGeometryChange(for: Bool.self) { geo in
-                geo.contentOffset.y >= geo.contentSize.height - geo.containerSize.height + geo.contentInsets.bottom - 2
-            } action: { _, bottom in
-                atBottom = bottom
-            }
-            .onScrollPhaseChange { _, phase in
-                // Scrolling by hand hands selection back to the scroll position.
-                if phase == .interacting { jumpedDay = nil }
-            }
             .onChange(of: model.weekNumber) { _, _ in
-                jumpedDay = nil
-                dayTops = [:]
+                selectedDay = nil
                 scrollToFocusDay(proxy)
             }
             .onChange(of: model.pendingFocusMatchID) { _, id in
@@ -114,22 +103,28 @@ struct ContentView: View {
                                     .id(Self.anchorID(day.day))
                                     .accessibilityHidden(true)
                             }
-                            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.scrollSpace)).minY } action: { top in
-                                dayTops[day.day] = top
+                            .background {
+                                // A soft wash behind the day's header and games: always on for
+                                // today, and briefly on any day just jumped to.
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .fill(Palette.ink.opacity(dayWash(day.day)))
+                                    .padding(.horizontal, -8)
+                                    .padding(.top, 12)
+                                    .padding(.bottom, -8)
+                                    .allowsHitTesting(false)
                             }
                             .transition(weekTransition)
                     }
                 } header: {
                     if !week.matches.isEmpty {
-                        DayStrip(week: week, selection: selectedDay(in: week)) { day in
+                        DayStrip(week: week, selection: selection(in: week)) { day in
                             jump(to: day, proxy: proxy)
                         }
                         .padding(.top, 8)
                         .padding(.bottom, 4)
                         .background(Palette.background)
-                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.scrollSpace)) } action: { frame in
-                            barBottom = frame.maxY
-                            barHeight = frame.height
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                            barHeight = height
                         }
                     }
                 }
@@ -156,6 +151,13 @@ struct ContentView: View {
 
     private static let scrollSpace = "matchweekScroll"
 
+    /// Today rests at a faint wash; a jump lifts the target day briefly, then it settles
+    /// back (to the resting wash for today, to nothing for other days).
+    private func dayWash(_ day: Date) -> Double {
+        if flashDay == day { return 0.065 }
+        return Calendar.current.isDateInToday(day) ? 0.035 : 0
+    }
+
     /// Once per launch, when the first matchweek has laid out, size the window to show
     /// all of it: 680pt wide (the content's max width plus margins) and as tall as the
     /// content, keeping the top edge in place and staying within the visible screen.
@@ -181,23 +183,31 @@ struct ContentView: View {
 
     private static func anchorID(_ day: Date) -> String { "day-\(Int(day.timeIntervalSince1970))" }
 
-    /// The last day whose group has reached the pinned bar; the last day once scrolled to
-    /// the bottom (it may never reach the bar); a day just jumped to wins until the
-    /// viewer scrolls by hand.
-    private func selectedDay(in week: Matchweek) -> Date? {
+    /// The picked day, else today (or the next matchday) for the current week, else the
+    /// first day.
+    private func selection(in week: Matchweek) -> Date? {
         let days = week.days.map(\.day)
-        if let jumpedDay, days.contains(jumpedDay) { return jumpedDay }
-        if atBottom, titleInToolbar { return days.last }
-        return days.last { (dayTops[$0] ?? .infinity) <= barBottom + 1 } ?? days.first
+        if let selectedDay, days.contains(selectedDay) { return selectedDay }
+        if week.number == model.currentWeek, let focus = week.focusDay() { return focus }
+        return days.first
     }
 
     private func jump(to day: Date, proxy: ScrollViewProxy) {
-        jumpedDay = day
+        selectedDay = day
         withAnimation(reduceMotion ? nil : .spring(duration: 0.4, bounce: 0)) {
             proxy.scrollTo(Self.anchorID(day), anchor: .top)
         }
+        // Show where the day is, even when there's nothing to scroll.
+        withAnimation(.easeOut(duration: 0.18)) { flashDay = day }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(650))
+            guard flashDay == day else { return }
+            withAnimation(.easeOut(duration: 0.7)) { flashDay = nil }
+        }
     }
 
+    /// Opening the current week scrolls today (or the next matchday) into view; the day
+    /// bar selects it through `selection(in:)`.
     private func scrollToFocusDay(_ proxy: ScrollViewProxy) {
         guard let week = model.matchweek, week.number == model.currentWeek,
               let focus = week.focusDay(), focus != week.days.first?.day else { return }
