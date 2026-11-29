@@ -130,7 +130,8 @@ private struct MatchProgress: View {
         TimelineView(.periodic(from: clock?.since ?? .now, by: 60)) { context in
             let played: Double = {
                 if match.status == .halfTime { return 0.5 }
-                let minute = stale ? clock?.minute : clock?.minute(at: context.date)
+                // A stale clock arrives already frozen at the last good update.
+                let minute = clock?.minute(at: context.date)
                 return min(Double(minute ?? match.minute ?? 0) / 90, 1)
             }()
             VStack(spacing: 8) {

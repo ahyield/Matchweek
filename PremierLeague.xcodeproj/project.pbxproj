@@ -35,7 +35,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		AA0000000000000000000201 /* PremierLeague.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PremierLeague.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		AA0000000000000000000201 /* Premier League.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Premier League.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA0000000000000000000202 /* PremierLeagueWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PremierLeagueWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -94,7 +94,7 @@
 		AA0000000000000000000011 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				AA0000000000000000000201 /* PremierLeague.app */,
+				AA0000000000000000000201 /* Premier League.app */,
 				AA0000000000000000000202 /* PremierLeagueWidget.appex */,
 			);
 			name = Products;
@@ -123,7 +123,7 @@
 			);
 			name = PremierLeague;
 			productName = PremierLeague;
-			productReference = AA0000000000000000000201 /* PremierLeague.app */;
+			productReference = AA0000000000000000000201 /* Premier League.app */;
 			productType = "com.apple.product-type.application";
 		};
 		AA0000000000000000000602 /* PremierLeagueWidget */ = {
@@ -349,8 +349,10 @@
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 Ahmed Tolba";
 				PRODUCT_BUNDLE_IDENTIFIER = com.ahyield.PremierLeague;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_MODULE_NAME = PremierLeague;
+				PRODUCT_NAME = "Premier League";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 			};
@@ -375,8 +377,10 @@
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 Ahmed Tolba";
 				PRODUCT_BUNDLE_IDENTIFIER = com.ahyield.PremierLeague;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_MODULE_NAME = PremierLeague;
+				PRODUCT_NAME = "Premier League";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 			};
@@ -399,6 +403,7 @@
 					"@executable_path/../../../../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 Ahmed Tolba";
 				PRODUCT_BUNDLE_IDENTIFIER = com.ahyield.PremierLeague.Widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -424,6 +429,7 @@
 					"@executable_path/../../../../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 Ahmed Tolba";
 				PRODUCT_BUNDLE_IDENTIFIER = com.ahyield.PremierLeague.Widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;

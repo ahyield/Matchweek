@@ -2,19 +2,30 @@ import SwiftUI
 
 // MARK: - Live clock
 
-/// The feed's clock only moves when a fresh (30s-cached) response lands, and often lags.
-/// Like a broadcast clock, we anchor the last minute the feed reported and run it
-/// forward locally, capped so a stalled feed can't drift more than a few minutes.
+/// A match clock that runs locally between polls.
+/// Preferred: anchored to the half's real kick-off from the timeline, so it counts like
+/// a broadcast clock with no drift. Fallback: anchored to the last minute the feed
+/// reported, capped so a stalled feed can't run far ahead.
 struct LiveClock: Hashable {
+    /// The minute shown at `since`.
     let minute: Int
     let since: Date
     let period: String
-
-    private static let maxDrift = 3
+    /// How far the clock may run past `minute`.
+    var maxDrift: Int = 3
+    /// While data is stale the clock holds the minute it had at this moment.
+    var frozenAt: Date? = nil
 
     func minute(at now: Date) -> Int {
-        let elapsed = Int(now.timeIntervalSince(since) / 60)
-        return minute + min(max(elapsed, 0), Self.maxDrift)
+        let time = frozenAt.map { min(now, $0) } ?? now
+        let elapsed = Int(time.timeIntervalSince(since) / 60)
+        return minute + min(max(elapsed, 0), maxDrift)
+    }
+
+    /// Anchored to a half's kick-off: 1′ (or 46′) in its first minute, like the feed.
+    static func fromKickoff(_ start: Date, period: String) -> LiveClock {
+        let second = period == "SecondHalf"
+        return LiveClock(minute: second ? 46 : 1, since: start, period: period, maxDrift: second ? 64 : 59)
     }
 
     func label(at now: Date) -> String {
@@ -36,7 +47,7 @@ struct LiveMinuteText: View {
 
     var body: some View {
         if frozen {
-            Text(clock.label(at: clock.since))
+            Text(clock.label(at: .now))
         } else {
             TimelineView(.periodic(from: clock.since, by: 60)) { context in
                 let label = clock.label(at: context.date)

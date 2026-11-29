@@ -71,6 +71,7 @@ The app reads the public JSON API behind premierleague.com:
 | `/api/v1/competitions/8/seasons/{season}/matchweeks/{n}/matches` | Fixtures, scores, live clock, status |
 | `/api/v1/matches/{id}/events` | Goals with minute, type and player ID |
 | `/api/v1/matches/{id}/lineups` | Player names for those IDs |
+| `/api/v1/matches/{id}/timeline` | When each half kicked off, for the live clock |
 
 Club crests load from `resources.premierleague.com`.
 
@@ -93,7 +94,7 @@ Scorers are fetched only for live games (each poll), or once when you open a fin
 
 ### Live clock
 
-The feed's clock lags the real match and only moves when a fresh response lands. The app anchors each live clock to the moment the feed reported a new minute and runs it forward locally, capped at three minutes ahead so a stalled feed can't drift far.
+The feed's clock lags the real match by a minute or two and only moves when a fresh response lands. So the app reads the moment each half actually kicked off from `/api/v1/matches/{id}/timeline` (one request per half) and counts the minute locally, like a broadcast clock: it ticks over on the real minute everywhere, including the menu bar. Until the timeline has the kick-off, it falls back to the feed's minute, run forward at most three minutes.
 
 ### Widget
 
@@ -113,7 +114,7 @@ PremierLeague/            App target
   SettingsView.swift        General, Notifications and Menu Bar settings
   ClubPicker.swift          "Pick your club" sheet
   GoalNotifier.swift        Notification copy and threading
-  Assets.xcassets           App icon
+  AppIcon.icon              App icon (Icon Composer: default, dark, tinted)
 PremierLeagueWidget/      Widget extension
 Shared/                   Compiled into both targets
   PremierLeagueAPI.swift    API client and current-matchweek search

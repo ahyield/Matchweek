@@ -40,6 +40,8 @@ final class MatchweekModel {
 
     private let api = PremierLeagueAPI()
     private var rosters: [String: [String: Player]] = [:]
+    /// When each live game's current half kicked off, from the timeline.
+    private var halfStarts: [String: (period: String, start: Date)] = [:]
     private var resultRequests: Set<String> = []
     private var pollTask: Task<Void, Never>?
     private var failures = 0
@@ -104,7 +106,12 @@ final class MatchweekModel {
 
     // MARK: Per-match state
 
-    func clock(for match: Match) -> LiveClock? { clocks[match.id] }
+    /// The live clock, frozen at the last good update while the feed is stale.
+    func clock(for match: Match) -> LiveClock? {
+        guard var clock = clocks[match.id] else { return nil }
+        if feedIsStale { clock.frozenAt = lastUpdated }
+        return clock
+    }
     func goal(for match: Match) -> GoalEvent? { goals[match.id] }
     func punch(for match: Match) -> UUID? { punches[match.id] }
     func scorers(for match: Match) -> MatchScorers? { scorers[match.id] ?? resultScorers[match.id] }
@@ -234,6 +241,7 @@ final class MatchweekModel {
 
         // Fetch scorers before celebrating so the banner and notification can name them.
         await refreshLiveDetails(for: week)
+        anchorClocks(for: week)
         for (match, side, was) in newGoals {
             celebrate(match, side: side, scorer: confirmedScorer(of: match, side: side), was: was)
         }
@@ -254,26 +262,39 @@ final class MatchweekModel {
         }
         scorers = scorers.filter { liveIDs.contains($0.key) }
         rosters = rosters.filter { liveIDs.contains($0.key) }
+        halfStarts = halfStarts.filter { liveIDs.contains($0.key) }
         guard !live.isEmpty else { return }
 
         let api = self.api
         let needsRoster = Set(live.map(\.id).filter { rosters[$0] == nil })
-        let results = await withTaskGroup(of: (String, MatchEvents?, [String: Player]?).self) { group in
+        // The half's kick-off time, once per half (in play only; not at half-time).
+        let needsHalfStart: [String: String] = Dictionary(uniqueKeysWithValues: live.compactMap { match in
+            guard case .live = match.status, halfStarts[match.id]?.period != match.period else { return nil }
+            return (match.id, match.period)
+        })
+        typealias Detail = (id: String, events: MatchEvents?, roster: [String: Player]?, halfStart: (String, Date)?)
+        let results = await withTaskGroup(of: Detail.self) { group in
             for match in live {
                 let fetchRoster = needsRoster.contains(match.id)
+                let period = needsHalfStart[match.id]
                 group.addTask {
                     async let events = try? api.events(matchId: match.id)
                     let roster = fetchRoster ? try? await api.roster(matchId: match.id) : nil
-                    return (match.id, await events, roster)
+                    var halfStart: (String, Date)?
+                    if let period, let start = try? await api.halfStart(matchId: match.id, period: period) {
+                        halfStart = (period, start)
+                    }
+                    return (match.id, await events, roster, halfStart)
                 }
             }
-            var collected: [(String, MatchEvents?, [String: Player]?)] = []
+            var collected: [Detail] = []
             for await result in group { collected.append(result) }
             return collected
         }
 
-        for (id, events, roster) in results {
+        for (id, events, roster, halfStart) in results {
             if let roster { rosters[id] = roster }
+            if let halfStart { halfStarts[id] = (period: halfStart.0, start: halfStart.1) }
             if let events {
                 let next = MatchScorers(events: events, roster: rosters[id] ?? [:])
                 if scorers[id] != next { scorers[id] = next }
@@ -281,13 +302,23 @@ final class MatchweekModel {
         }
     }
 
-    /// Re-anchor a clock only when the feed's minute actually changes; repeated cached
-    /// responses keep the existing anchor so the local clock keeps running.
+    /// Live clocks, preferring the half's real kick-off from the timeline (a broadcast
+    /// clock with no drift). Without it, anchor to the feed's minute, re-anchoring only
+    /// when that minute actually changes so repeated cached responses don't reset it.
     private func anchorClocks(for week: Matchweek, now: Date = .now) {
         var next: [String: LiveClock] = [:]
         for match in week.matches {
             guard case .live = match.status, let minute = match.minute else { continue }
-            if let existing = clocks[match.id], existing.minute == minute, existing.period == match.period {
+            if let half = halfStarts[match.id], half.period == match.period {
+                let clock = LiveClock.fromKickoff(half.start, period: match.period)
+                // Trust it unless the feed is clearly ahead (a bad timestamp).
+                if minute <= clock.minute(at: now) + 2 {
+                    next[match.id] = clock
+                    continue
+                }
+            }
+            if let existing = clocks[match.id], existing.maxDrift == 3,
+               existing.minute == minute, existing.period == match.period {
                 next[match.id] = existing
             } else {
                 next[match.id] = LiveClock(minute: minute, since: now, period: match.period)
@@ -494,9 +525,8 @@ final class MatchweekModel {
     }
 
     private func tickerLine(_ match: Match, now: Date) -> String {
-        if case .live = match.status, let clock = clocks[match.id] {
-            let label = feedIsStale ? clock.label(at: clock.since) : clock.label(at: now)
-            return "\(scoreOnly(match)) \(label)"
+        if case .live = match.status, let clock = clock(for: match) {
+            return "\(scoreOnly(match)) \(clock.label(at: now))"
         }
         return match.tickerText
     }

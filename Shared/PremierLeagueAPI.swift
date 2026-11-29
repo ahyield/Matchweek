@@ -24,6 +24,13 @@ struct PremierLeagueAPI {
         try await get("matches/\(matchId)/events")
     }
 
+    /// When the current half kicked off, for a drift-free live clock.
+    func halfStart(matchId: String, period: String) async throws -> Date? {
+        let events: [TimelineEvent] = try await get("matches/\(matchId)/timeline")
+        let marker = period == "SecondHalf" ? "SECOND_HALF_START" : "FIRST_HALF_START"
+        return events.last { $0.eventType == marker }?.date
+    }
+
     /// Both squads, keyed by player id, to put names to the ids in `events`.
     func roster(matchId: String) async throws -> [String: Player] {
         let lineups: [TeamLineup] = try await get("matches/\(matchId)/lineups")

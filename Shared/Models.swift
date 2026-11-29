@@ -148,6 +148,20 @@ struct GoalRecord: Decodable {
     let timestamp: String?
 }
 
+/// A phase marker from /matches/{id}/timeline: when each half really kicked off.
+struct TimelineEvent: Decodable {
+    let eventType: String
+    let isoTimestampUtc: String?
+
+    var date: Date? {
+        guard let isoTimestampUtc else { return nil }
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.date(from: isoTimestampUtc)
+            ?? ISO8601DateFormatter().date(from: isoTimestampUtc)
+    }
+}
+
 struct TeamLineup: Decodable {
     let teamId: String
     let players: [Player]
