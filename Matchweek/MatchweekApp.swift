@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 @main
-struct PremierLeagueApp: App {
+struct MatchweekApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     /// Owned by the app, not the window, so the menu bar and notifications stay live
     /// after the window is closed.
@@ -11,7 +11,7 @@ struct PremierLeagueApp: App {
     @AppStorage(SettingsKey.appearance, store: AppGroup.defaults) private var appearance = Appearance.system.rawValue
 
     var body: some Scene {
-        Window("Premier League", id: "main") {
+        Window("Matchweek", id: "main") {
             ContentView(model: model)
                 .frame(minWidth: 460, minHeight: 520)
                 .onOpenURL { model.open($0) }
@@ -26,7 +26,7 @@ struct PremierLeagueApp: App {
         // A close first guess; ContentView then fits the window to the matchweek once.
         .defaultSize(width: 680, height: 900)
         .windowResizability(.contentMinSize)
-        .handlesExternalEvents(matching: ["pleague"])
+        .handlesExternalEvents(matching: ["matchweek"])
         .commands {
             // Menu commands work from anywhere in the app, including the week picker popover.
             CommandMenu("Matchweek") {

@@ -31,7 +31,7 @@ struct MenuBarPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(model.currentWeek.map { "Matchweek \($0)" } ?? "Premier League")
+                Text(model.currentWeek.map { "Matchweek \($0)" } ?? "Matchweek")
                     .typeface(Typeface.title(15))
                     .foregroundStyle(Palette.ink)
                 Spacer(minLength: 0)
@@ -100,7 +100,7 @@ struct MenuBarPanel: View {
                     NSApp.activate()
                 } label: {
                     HStack(spacing: 6) {
-                        Text("Open Premier League").foregroundStyle(Palette.ink)
+                        Text("Open Matchweek").foregroundStyle(Palette.ink)
                         Text("⌘O").foregroundStyle(Palette.inkTertiary)
                     }
                     .typeface(Typeface.meta(12.5))
@@ -140,7 +140,7 @@ struct MenuBarPanel: View {
             Task { await model.refresh() }
         })
         menu.addItem(.separator())
-        menu.addItem(ActionMenuItem(title: "Quit Premier League", key: "q") {
+        menu.addItem(ActionMenuItem(title: "Quit Matchweek", key: "q") {
             NSApp.terminate(nil)
         })
         menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)

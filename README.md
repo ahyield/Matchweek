@@ -1,4 +1,4 @@
-# pLeague
+# Matchweek
 
 A calm, native macOS app for following the Premier League: today's games, live scores and scorers, desktop widgets, and a live ticker in the menu bar.
 
@@ -7,7 +7,7 @@ Built with SwiftUI and WidgetKit. No accounts, no API keys, no third-party code.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png">
-    <img src="docs/screenshot.png" width="460" alt="pLeague showing Matchweek 12: a day bar with Friday, Saturday and Today, Saturday's results as compact rows, Arsenal 1–2 Man City live in the raised spotlight card with its scorers and goal ticks, and today's full-time results in a grouped list with thin kit edges">
+    <img src="docs/screenshot.png" width="460" alt="Matchweek showing Matchweek 12: a day bar with Friday, Saturday and Today, Saturday's results as compact rows, Arsenal 1–2 Man City live in the raised spotlight card with its scorers and goal ticks, and today's full-time results in a grouped list with thin kit edges">
   </picture>
 </p>
 
@@ -42,10 +42,10 @@ Built with SwiftUI and WidgetKit. No accounts, no API keys, no third-party code.
 
 ## Getting started
 
-1. Clone the repo and open `PremierLeague.xcodeproj`.
-2. Select the **PremierLeague** target, open **Signing & Capabilities**, and choose your own team for both the app and the **PremierLeagueWidget** target. The shared app group (`<team id>.com.ahyield.pleague`) is built from your team automatically. If you change the bundle identifiers, keep the widget's as a child of the app's (for example `com.you.PremierLeague.Widget`).
-3. Run the **PremierLeague** scheme. On first launch it offers to pick your club.
-4. To add a widget, right-click the desktop, choose **Edit Widgets**, and search for "Premier League". macOS lists it only after the app has launched once with valid signing.
+1. Clone the repo and open `Matchweek.xcodeproj`.
+2. Select the **Matchweek** target, open **Signing & Capabilities**, and choose your own team for both the app and the **MatchweekWidget** target. The shared app group (`<team id>.com.ahyield.matchweek`) is built from your team automatically. If you change the bundle identifiers, keep the widget's as a child of the app's (for example `com.you.Matchweek.Widget`).
+3. Run the **Matchweek** scheme. On first launch it offers to pick your club.
+4. To add a widget, right-click the desktop, choose **Edit Widgets**, and search for "Matchweek". macOS lists it only after the app has launched once with valid signing.
 
 Notification permission is requested once you pick a club or turn goal alerts on.
 
@@ -106,8 +106,8 @@ WidgetKit limits how often widgets refresh themselves, so on its own the widget 
 ## Project structure
 
 ```
-PremierLeague/            App target
-  PremierLeagueApp.swift    Window, Settings, menu bar extra, Matchweek menu
+Matchweek/                App target
+  MatchweekApp.swift        Window, Settings, menu bar extra, Matchweek menu
   MatchweekModel.swift      Polling, live clocks, goals, spotlight rules, ticker
   ContentView.swift         Toolbar, header, day groups, rows, states
   DayStrip.swift            Day bar (jump bar)
@@ -118,7 +118,7 @@ PremierLeague/            App target
   ClubPicker.swift          "Pick your club" sheet
   GoalNotifier.swift        Notification copy and threading
   AppIcon.icon              App icon (Icon Composer: default, dark, tinted)
-PremierLeagueWidget/      Widget extension
+MatchweekWidget/          Widget extension
 Shared/                   Compiled into both targets
   PremierLeagueAPI.swift    API client and current-matchweek search
   Models.swift              Decoding for fixtures, events and lineups

@@ -3,18 +3,18 @@ import SwiftUI
 import WidgetKit
 
 @main
-struct PremierLeagueWidgetBundle: WidgetBundle {
+struct MatchweekWidgetBundle: WidgetBundle {
     var body: some Widget {
-        MatchweekWidget()
+        FixturesWidget()
     }
 }
 
-struct MatchweekWidget: Widget {
+struct FixturesWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "MatchweekWidget", provider: Provider()) { entry in
             MatchweekWidgetView(entry: entry)
         }
-        .configurationDisplayName("Premier League")
+        .configurationDisplayName("Matchweek")
         .description("This matchweek's fixtures, scores and kickoff times.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
@@ -155,7 +155,7 @@ struct MatchweekWidgetView: View {
             case .systemSmall:
                 if let match = WidgetSelection.featured(in: week, favouriteID: entry.favouriteID, now: entry.date) {
                     SmallMatchView(week: week.number, match: match, entry: entry)
-                        .widgetURL(URL(string: "pleague://match/\(match.id)"))
+                        .widgetURL(URL(string: "matchweek://match/\(match.id)"))
                 }
             case .systemLarge:
                 LargeView(week: week, entry: entry)
@@ -269,7 +269,7 @@ private struct WidgetRows: View {
         VStack(spacing: 0) {
             ForEach(Array(matches.enumerated()), id: \.element.id) { index, match in
                 if index > 0 { Palette.hairline.frame(height: 1) }
-                Link(destination: URL(string: "pleague://match/\(match.id)")!) {
+                Link(destination: URL(string: "matchweek://match/\(match.id)")!) {
                     FixtureRow(match: match, style: .compact, favouriteID: entry.favouriteID,
                                compactNameSize: 11.5, compactStatusWidth: 30) { team, size in
                         WidgetCrest(image: entry.badges[team.id], team: team, size: size)

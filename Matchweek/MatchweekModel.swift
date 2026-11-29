@@ -96,9 +96,9 @@ final class MatchweekModel {
         }
     }
 
-    /// `pleague://match/<id>`: open the current week and focus that match.
+    /// `matchweek://match/<id>`: open the current week and focus that match.
     func open(_ url: URL) {
-        guard url.scheme == "pleague", url.host() == "match" else { return }
+        guard url.scheme == "matchweek", url.host() == "match" else { return }
         let id = url.lastPathComponent
         browsed = nil
         pendingFocusMatchID = id

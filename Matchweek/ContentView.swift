@@ -621,7 +621,7 @@ private struct LoadFailed: View {
     var body: some View {
         StateMessage(symbol: "wifi.exclamationmark",
                      title: "Scores didn't load",
-                     message: "Premier League can't reach the scores feed. Check your connection. It tries again every 30 seconds.",
+                     message: "Matchweek can't reach the scores feed. Check your connection. It tries again every 30 seconds.",
                      action: StateAction(title: "Try Again", perform: retry))
             .padding(.top, 96)
     }
