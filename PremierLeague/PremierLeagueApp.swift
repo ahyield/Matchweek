@@ -75,12 +75,22 @@ struct PremierLeagueApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Set on the app, not a view, so every window, the menu bar popover and Settings
     /// switch together, even while the main window is closed.
-    static func apply(_ appearance: Appearance) {
-        switch appearance {
+    static func apply(_ stored: Appearance) {
+        switch forcedAppearance ?? stored {
         case .system: NSApp.appearance = nil
         case .light: NSApp.appearance = NSAppearance(named: .aqua)
         case .dark: NSApp.appearance = NSAppearance(named: .darkAqua)
         }
+    }
+
+    /// Debug builds only: `-forceAppearance dark` (or light) overrides the setting for one
+    /// run, for screenshots, without touching the saved preference.
+    private static var forcedAppearance: Appearance? {
+        #if DEBUG
+        UserDefaults.standard.string(forKey: "forceAppearance").flatMap(Appearance.init(rawValue:))
+        #else
+        nil
+        #endif
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

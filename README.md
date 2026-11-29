@@ -5,7 +5,10 @@ A calm, native macOS app for following the Premier League: today's games, live s
 Built with SwiftUI and WidgetKit. No accounts, no API keys, no third-party code.
 
 <p align="center">
-  <img src="docs/screenshot.png" width="460" alt="pLeague showing Matchweek 12: a day bar with Friday, Saturday and Today, Saturday's results as compact rows, Arsenal 1–2 Man City live at 50 minutes in the raised spotlight card with its scorers and goal ticks, and today's full-time results in a grouped list with thin kit edges">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png">
+    <img src="docs/screenshot.png" width="460" alt="pLeague showing Matchweek 12: a day bar with Friday, Saturday and Today, Saturday's results as compact rows, Arsenal 1–2 Man City live in the raised spotlight card with its scorers and goal ticks, and today's full-time results in a grouped list with thin kit edges">
+  </picture>
 </p>
 
 ## Features
