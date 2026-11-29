@@ -1,5 +1,48 @@
+# macOS
 .DS_Store
-build/
-DerivedData/
+.AppleDouble
+.LSOverride
+._*
+
+# Xcode: per-user state and build output
 xcuserdata/
 *.xcuserstate
+*.xcscmblueprint
+*.xccheckout
+build/
+DerivedData/
+*.moved-aside
+*.hmap
+*.xcarchive
+*.ipa
+*.dSYM
+*.dSYM.zip
+timeline.xctimeline
+playground.xcworkspace
+*.xcresult
+
+# Swift Package Manager
+.build/
+.swiftpm/
+Packages/
+Package.resolved.orig
+
+# Signing material and local secrets (never commit)
+*.p12
+*.cer
+*.certSigningRequest
+*.mobileprovision
+*.provisionprofile
+*.keychain
+AuthKey_*.p8
+*.p8
+.env
+.env.*
+Secrets.xcconfig
+*.local.xcconfig
+
+# Editors
+.idea/
+.vscode/
+*.swp
+*~
