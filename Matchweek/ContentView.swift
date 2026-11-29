@@ -652,7 +652,7 @@ private struct LoadingSkeleton: View {
                     if index > 0 { GroupSeparator() }
                     HStack(spacing: 14) {
                         RoundedRectangle(cornerRadius: 4).fill(Palette.ink.opacity(0.05)).frame(height: 9)
-                        RoundedRectangle(cornerRadius: 6).fill(Palette.scorebug.opacity(0.45)).frame(width: 64, height: 28)
+                        RoundedRectangle(cornerRadius: 6).fill(Palette.plate.opacity(0.45)).frame(width: 64, height: 28)
                         RoundedRectangle(cornerRadius: 4).fill(Palette.ink.opacity(0.05)).frame(height: 9)
                     }
                     .padding(.horizontal, 24)

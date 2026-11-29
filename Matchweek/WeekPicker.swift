@@ -54,12 +54,12 @@ struct WeekPicker: View {
         } label: {
             Text("\(week)")
                 .typeface(current ? Typeface.score(14) : future ? Typeface.meta(14) : Typeface.score(14))
-                .foregroundStyle(current ? Palette.scorebugInk : future ? Palette.inkTertiary : Palette.ink)
+                .foregroundStyle(current ? Palette.plateInk : future ? Palette.inkTertiary : Palette.ink)
                 .frame(maxWidth: .infinity, minHeight: 28)
                 .background {
                     let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
                     if current {
-                        shape.fill(Palette.scorebug)
+                        shape.fill(Palette.plate)
                             .overlay(alignment: .top) {
                                 if model.current?.hasLiveMatch == true { Palette.live.frame(height: 2) }
                             }
@@ -71,7 +71,7 @@ struct WeekPicker: View {
                 .overlay {
                     if viewing {
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .strokeBorder(current ? Palette.scorebugInk.opacity(0.5) : Palette.ink, lineWidth: 1.5)
+                            .strokeBorder(current ? Palette.plateInk.opacity(0.5) : Palette.ink, lineWidth: 1.5)
                     }
                 }
                 .contentShape(Rectangle())

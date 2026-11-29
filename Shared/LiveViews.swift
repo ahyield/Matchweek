@@ -110,10 +110,10 @@ struct GoalBanner: View {
                     .typeface(Typeface.meta(13))
                     .opacity(0.7)
             }
-            .foregroundStyle(Palette.scorebugInk)
+            .foregroundStyle(Palette.plateInk)
             .padding(.horizontal, 16)
             .padding(.vertical, 7)
-            .background(Palette.scorebug, in: Capsule())
+            .background(Palette.plate, in: Capsule())
             .shadow(color: .black.opacity(0.25), radius: 9, y: 4)
         }
         .accessibilityElement(children: .ignore)

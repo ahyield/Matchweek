@@ -133,7 +133,7 @@ MatchweekWidget/          Widget extension
 Shared/                   Compiled into both targets
   PremierLeagueAPI.swift    API client and current-matchweek search
   Models.swift              Decoding for fixtures, events and lineups
-  Scorebug.swift            The score plate
+  ScorePlate.swift          The score plate
   FixtureRow.swift          Regular and compact rows, goal timeline
   LiveViews.swift           Live clock, countdown, goal banner
   Theme.swift               Colours, type, club kits, surfaces

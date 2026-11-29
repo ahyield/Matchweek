@@ -40,7 +40,7 @@ struct FixtureRow<Crest: View>: View {
             HStack(spacing: 14) {
                 side(match.homeTeam, leading: true)
                 VStack(spacing: 4) {
-                    Scorebug(match: match, size: .regular, punch: punch, isStale: isStale,
+                    ScorePlate(match: match, size: .regular, punch: punch, isStale: isStale,
                              heldScore: goal.flatMap(Self.held))
                     statusLine
                 }
@@ -50,7 +50,7 @@ struct FixtureRow<Crest: View>: View {
             if match.status.isLive, let scorers, !scorers.isEmpty {
                 HStack(alignment: .top, spacing: 14) {
                     scorerText(scorers.home, alignment: .leading)
-                    Color.clear.frame(width: ScorebugSize.regular.width, height: 1)
+                    Color.clear.frame(width: ScorePlateSize.regular.width, height: 1)
                     scorerText(scorers.away, alignment: .trailing)
                 }
                 .padding(.horizontal, 4)
@@ -257,7 +257,7 @@ struct FixtureRow<Crest: View>: View {
             }
             .frame(maxWidth: .infinity)
 
-            Scorebug(match: match, size: .compact, isStale: isStale)
+            ScorePlate(match: match, size: .compact, isStale: isStale)
 
             HStack(spacing: 7) {
                 Spacer(minLength: 0)

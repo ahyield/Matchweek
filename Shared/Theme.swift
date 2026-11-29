@@ -2,7 +2,7 @@ import AppKit
 import CoreText
 import SwiftUI
 
-// Scorebug v2: clean, minimal, elegant. One typeface (Geist), one accent (live red),
+// Matchweek design: clean, minimal, elegant. One typeface (Geist), one accent (live red),
 // one black plate. Apple owns the chrome; the scoreboard owns the canvas.
 
 // MARK: - Palette
@@ -11,10 +11,10 @@ enum Palette {
     static let background = Color(light: 0xF5F5F3, dark: 0x161617)
     static let surface = Color(light: 0xFFFFFF, dark: 0x1F1F21)
     static let surfaceRaised = Color(light: 0xFAFAF9, dark: 0x27272A)
-    static let scorebug = Color(light: 0x111113, dark: 0x000000)
-    static let scorebugInk = Color(light: 0xF5F5F3, dark: 0xF5F5F3)
+    static let plate = Color(light: 0x111113, dark: 0x000000)
+    static let plateInk = Color(light: 0xF5F5F3, dark: 0xF5F5F3)
     /// 1pt inner stroke on the plate in dark mode; invisible in light.
-    static let scorebugEdge = Color.dynamic(light: .clear, dark: .white.withAlphaComponent(0.08),
+    static let plateEdge = Color.dynamic(light: .clear, dark: .white.withAlphaComponent(0.08),
                                             contrastDark: .white.withAlphaComponent(0.20))
     static let ink = Color(light: 0x111113, dark: 0xF4F4F2)
     static let inkSecondary = Color(light: 0x5E5E63, dark: 0xA1A1A6)

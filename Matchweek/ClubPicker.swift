@@ -70,12 +70,12 @@ struct ClubPicker: View {
                     .lineLimit(1)
                 Spacer(minLength: 0)
             }
-            .foregroundStyle(selected ? Palette.scorebugInk : Palette.ink)
+            .foregroundStyle(selected ? Palette.plateInk : Palette.ink)
             .padding(.horizontal, 10)
             .frame(height: 34)
             .background {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(selected ? Palette.scorebug : Palette.ink.opacity(0.0001))
+                    .fill(selected ? Palette.plate : Palette.ink.opacity(0.0001))
             }
             .contentShape(Rectangle())
         }

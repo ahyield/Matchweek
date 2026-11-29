@@ -366,7 +366,7 @@ private struct SmallMatchView: View {
             Spacer(minLength: 4)
             HStack(spacing: 0) {
                 club(match.homeTeam)
-                Scorebug(match: match, size: .featured)
+                ScorePlate(match: match, size: .featured)
                     .widgetAccentable()
                 club(match.awayTeam)
             }

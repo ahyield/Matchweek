@@ -1,6 +1,6 @@
 import SwiftUI
 
-enum ScorebugSize {
+enum ScorePlateSize {
     case regular, compact, featured, spotlight, notification
 
     var width: CGFloat {
@@ -37,9 +37,9 @@ enum ScorebugSize {
 
 /// The black plate: the one solid shape in the window. State lives on the plate and the
 /// line under it; everything around it stays put.
-struct Scorebug: View {
+struct ScorePlate: View {
     let match: Match
-    var size: ScorebugSize = .regular
+    var size: ScorePlateSize = .regular
     /// Changing this plays the score punch.
     var punch: UUID? = nil
     var isStale = false
@@ -54,14 +54,14 @@ struct Scorebug: View {
     var body: some View {
         content
             .frame(width: size.width, height: size.height)
-            .background { if !match.isPostponed { shape.fill(Palette.scorebug) } }
+            .background { if !match.isPostponed { shape.fill(Palette.plate) } }
             .overlay(alignment: .top) { liveStrip }
             .clipShape(shape)
             .overlay {
                 if match.isPostponed {
                     shape.strokeBorder(Palette.hairlineStrong, lineWidth: 1)
                 } else {
-                    shape.strokeBorder(Palette.scorebugEdge, lineWidth: 1)
+                    shape.strokeBorder(Palette.plateEdge, lineWidth: 1)
                 }
             }
             .keyframeAnimator(initialValue: 1.0, trigger: reduceMotion ? nil : punch) { view, scale in
@@ -82,18 +82,18 @@ struct Scorebug: View {
             HStack(spacing: 0) {
                 digit(score.home)
                 Rectangle()
-                    .fill(Palette.scorebugInk.opacity(0.14))
+                    .fill(Palette.plateInk.opacity(0.14))
                     .frame(width: 1, height: size.height * 0.46)
                 digit(score.away)
             }
         } else if case .other = match.status {
             Text("–")
                 .typeface(size.scoreStyle())
-                .foregroundStyle(Palette.scorebugInk.opacity(0.88))
+                .foregroundStyle(Palette.plateInk.opacity(0.88))
         } else {
             Text(match.kickoff.formatted(date: .omitted, time: .shortened))
                 .typeface(size.timeStyle())
-                .foregroundStyle(Palette.scorebugInk.opacity(0.88))
+                .foregroundStyle(Palette.plateInk.opacity(0.88))
         }
     }
 
@@ -114,7 +114,7 @@ struct Scorebug: View {
     private func digit(_ value: Int) -> some View {
         Text("\(value)")
             .typeface(size.scoreStyle())
-            .foregroundStyle(Palette.scorebugInk)
+            .foregroundStyle(Palette.plateInk)
             .contentTransition(.numericText(value: Double(value)))
             .animation(.spring(duration: 0.4, bounce: 0), value: value)
             .frame(maxWidth: .infinity)

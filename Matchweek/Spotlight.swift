@@ -18,7 +18,7 @@ struct SpotlightCard: View {
             HStack(alignment: .top, spacing: 12) {
                 club(match.homeTeam, lines: scorers?.home ?? [])
                 VStack(spacing: 10) {
-                    Scorebug(match: match, size: .spotlight, punch: model.punch(for: match), isStale: stale,
+                    ScorePlate(match: match, size: .spotlight, punch: model.punch(for: match), isStale: stale,
                              heldScore: goal.flatMap { g in g.homeBefore.flatMap { h in g.awayBefore.map { (h, $0) } } })
                     if match.status == .upcoming {
                         Group {
