@@ -112,6 +112,10 @@ Club kit colours and patterns live in `Shared/Theme.swift`. A club that isn't li
 
 This is an unofficial personal project. It is not affiliated with, endorsed by, or connected to the Premier League. Match data, club names and crests belong to their respective owners and are loaded from the Premier League's public website endpoints, which may change or stop working at any time.
 
+## License
+
+MIT. See [LICENSE](LICENSE). The license covers this app's source code only, not the Premier League's data, club names or crests.
+
 ## Author
 
 Ahmed Tolba
