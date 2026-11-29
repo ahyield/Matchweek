@@ -134,17 +134,38 @@ extension AnyTransition {
 
 // MARK: - Red cards
 
+/// Red cards as a badge on the club's crest: extra cards fan out behind the first,
+/// and a surface-coloured edge keeps them legible over any crest.
 struct RedCards: View {
     let count: Int
+    var size: CGFloat = 1
 
     var body: some View {
-        HStack(spacing: 2) {
-            ForEach(0..<count, id: \.self) { _ in
-                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+        ZStack(alignment: .bottomLeading) {
+            ForEach((0..<min(count, 3)).reversed(), id: \.self) { index in
+                RoundedRectangle(cornerRadius: 1.5 * size, style: .continuous)
                     .fill(Palette.live)
-                    .frame(width: 7, height: 10)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 1.5 * size, style: .continuous)
+                            .strokeBorder(Palette.surface, lineWidth: 1.2)
+                    }
+                    .frame(width: 8 * size, height: 11 * size)
+                    .rotationEffect(.degrees(Double(index) * 12), anchor: .bottomLeading)
             }
         }
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel(count == 1 ? "1 red card" : "\(count) red cards")
+    }
+}
+
+extension View {
+    /// Pins a red-card badge to the top corner of a crest, outside the name's space.
+    func redCardBadge(_ count: Int?, size: CGFloat = 1) -> some View {
+        overlay(alignment: .topTrailing) {
+            if let count, count > 0 {
+                RedCards(count: count, size: size)
+                    .offset(x: 3 * size, y: -2 * size)
+            }
+        }
     }
 }

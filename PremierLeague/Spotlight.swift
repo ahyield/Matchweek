@@ -98,14 +98,12 @@ struct Spotlight: View {
     private func club(_ team: Team, scorers: [ScorerLine]) -> some View {
         VStack(spacing: 8) {
             RemoteCrest(team: team, size: 54)
-            HStack(spacing: 5) {
-                Text(team.shortName)
-                    .font(Typeface.team(14))
-                    .foregroundStyle(match.loser?.id == team.id ? Palette.inkSecondary : Palette.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-                if let red = team.redCards, red > 0 { RedCards(count: red) }
-            }
+                .redCardBadge(team.redCards, size: 1.4)
+            Text(team.shortName)
+                .font(Typeface.team(14))
+                .foregroundStyle(match.loser?.id == team.id ? Palette.inkSecondary : Palette.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
             if !scorers.isEmpty {
                 VStack(spacing: 2) {
                     ForEach(scorers, id: \.self) { line in

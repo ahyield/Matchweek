@@ -37,8 +37,8 @@ struct FixtureRow<Crest: View>: View {
             HStack(spacing: 10) {
                 HStack(spacing: 9) {
                     crest(match.homeTeam, 30)
+                        .redCardBadge(match.homeTeam.redCards)
                     teamName(match.homeTeam, size: 14)
-                    if let red = match.homeTeam.redCards, red > 0 { RedCards(count: red) }
                     Spacer(minLength: 0)
                 }
                 .frame(maxWidth: .infinity)
@@ -50,9 +50,9 @@ struct FixtureRow<Crest: View>: View {
 
                 HStack(spacing: 9) {
                     Spacer(minLength: 0)
-                    if let red = match.awayTeam.redCards, red > 0 { RedCards(count: red) }
                     teamName(match.awayTeam, size: 14)
                     crest(match.awayTeam, 30)
+                        .redCardBadge(match.awayTeam.redCards)
                 }
                 .frame(maxWidth: .infinity)
             }

@@ -64,12 +64,17 @@ extension Match {
         } else {
             teams = "\(homeTeam.name) against \(awayTeam.name), kick-off \(kickoff.formatted(date: .abbreviated, time: .shortened))"
         }
+        let reds = [homeTeam, awayTeam].compactMap { team -> String? in
+            guard let count = team.redCards, count > 0 else { return nil }
+            return "\(team.name) \(count == 1 ? "1 red card" : "\(count) red cards")"
+        }
+        let summary = reds.isEmpty ? teams : teams + ", " + reds.joined(separator: ", ")
         switch status {
-        case .live(let clock): return teams + (clock.map { ", live, \($0) minutes" } ?? ", live")
-        case .halfTime: return teams + ", half-time"
-        case .finished: return teams + ", full time"
-        case .other(let text): return teams + ", \(text.lowercased())"
-        case .upcoming: return teams
+        case .live(let clock): return summary + (clock.map { ", live, \($0) minutes" } ?? ", live")
+        case .halfTime: return summary + ", half-time"
+        case .finished: return summary + ", full time"
+        case .other(let text): return summary + ", \(text.lowercased())"
+        case .upcoming: return summary
         }
     }
 }
