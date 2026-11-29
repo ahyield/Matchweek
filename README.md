@@ -4,6 +4,10 @@ A native macOS app for following the Premier League: today's fixtures, live scor
 
 Built with SwiftUI and WidgetKit. No accounts, no API keys, no third-party dependencies.
 
+<p align="center">
+  <img src="docs/screenshot.png" width="460" alt="pLeague showing Matchweek 12 on today's games: a spotlight card for Arsenal v Man City counting down to kickoff, and full-time results with each club's kit on the row edges">
+</p>
+
 ## Features
 
 **Today first.** The window opens on today's games. A matchday strip switches between each day of the matchweek or the whole week. If there are no games today, it opens on the next matchday instead.

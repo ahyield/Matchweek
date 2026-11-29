@@ -47,9 +47,9 @@ struct LiveMinuteText: View {
 
 struct CountdownText: View {
     enum Style {
-        /// "in 2h 14m", "in 12:41"
+        /// "in 2h 14m", "in 12m 41s"
         case inline
-        /// "2:14:09", "12:41"
+        /// "2h 14m", "12m 41s": always with units, so it never reads as a time of day.
         case clock
     }
 
@@ -71,12 +71,8 @@ struct CountdownText: View {
         if seconds <= 0 { return "Kick-off" }
         if seconds >= 24 * 3600, style == .inline { return nil }
         let h = seconds / 3600, m = (seconds % 3600) / 60, s = seconds % 60
-        switch style {
-        case .inline:
-            return h > 0 ? "in \(h)h \(m)m" : String(format: "in %d:%02d", m, s)
-        case .clock:
-            return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
-        }
+        let span = h > 0 ? "\(h)h \(m)m" : String(format: "%dm %02ds", m, s)
+        return style == .inline ? "in \(span)" : span
     }
 }
 

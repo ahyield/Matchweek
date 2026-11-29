@@ -59,7 +59,7 @@ extension Match {
 
     var accessibilityDescription: String {
         let teams: String
-        if let home = homeTeam.score, let away = awayTeam.score {
+        if hasScore, let home = homeTeam.score, let away = awayTeam.score {
             teams = "\(homeTeam.name) \(home), \(awayTeam.name) \(away)"
         } else {
             teams = "\(homeTeam.name) against \(awayTeam.name), kick-off \(kickoff.formatted(date: .abbreviated, time: .shortened))"

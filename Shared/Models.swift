@@ -54,7 +54,8 @@ struct Match: Decodable, Identifiable, Hashable {
 
     var id: String { matchId }
     var status: MatchStatus { MatchStatus(period: period, clock: clock) }
-    var hasScore: Bool { homeTeam.score != nil && awayTeam.score != nil }
+    /// The feed sends 0-0 before kickoff, so a score only counts once the game is on.
+    var hasScore: Bool { status != .upcoming && homeTeam.score != nil && awayTeam.score != nil }
 
     /// Minutes played, for progress bars. The feed's clock is "55" or "90+3".
     var minute: Int? {
