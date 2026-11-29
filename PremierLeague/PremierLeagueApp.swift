@@ -23,7 +23,8 @@ struct PremierLeagueApp: App {
         // Always open the window at launch, even if it was closed when the app last quit.
         .defaultLaunchBehavior(.presented)
         .restorationBehavior(.disabled)
-        .defaultSize(width: 560, height: 820)
+        // A close first guess; ContentView then fits the window to the matchweek once.
+        .defaultSize(width: 680, height: 900)
         .windowResizability(.contentMinSize)
         .handlesExternalEvents(matching: ["pleague"])
         .commands {

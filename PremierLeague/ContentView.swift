@@ -16,6 +16,10 @@ struct ContentView: View {
     @State private var barBottom: CGFloat = 0
     @State private var barHeight: CGFloat = 42
     @State private var atBottom = false
+    /// Launch-time fit: the window grows (once) to show the whole matchweek.
+    @State private var window: NSWindow?
+    @State private var contentHeight: CGFloat = 0
+    @State private var didFitWindow = false
     @State private var showWeekPicker = false
     @State private var showClubPicker = false
     @State private var expanded: Set<String> = []
@@ -29,6 +33,10 @@ struct ContentView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, 20)
                     .padding(.bottom, 28)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                        contentHeight = height
+                        fitWindowOnce()
+                    }
             }
             .scrollContentBackground(.hidden)
             .coordinateSpace(.named(Self.scrollSpace))
@@ -59,6 +67,7 @@ struct ContentView: View {
             .background { dayShortcuts(proxy) }
         }
         .background(Palette.background.ignoresSafeArea())
+        .background(WindowAccessor { window = $0 })
         .toolbar { toolbar }
         .toolbarBackgroundVisibility(titleInToolbar ? .visible : .hidden, for: .windowToolbar)
         .navigationTitle("")
@@ -147,6 +156,29 @@ struct ContentView: View {
 
     private static let scrollSpace = "matchweekScroll"
 
+    /// Once per launch, when the first matchweek has laid out, size the window to show
+    /// all of it: 680pt wide (the content's max width plus margins) and as tall as the
+    /// content, keeping the top edge in place and staying within the visible screen.
+    private func fitWindowOnce() {
+        guard !didFitWindow, model.matchweek != nil, contentHeight > 200, window != nil else { return }
+        didFitWindow = true
+        // Let crests, scorers and the spotlight settle before measuring for real.
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(250))
+            guard let window, let screen = window.screen ?? NSScreen.main else { return }
+            let visible = screen.visibleFrame
+            let chrome = window.frame.height - window.contentLayoutRect.height
+            let size = CGSize(width: min(680, visible.width), height: min(contentHeight + chrome, visible.height))
+            var frame = window.frame
+            frame.origin.y += frame.height - size.height
+            frame.size = size
+            if frame.minY < visible.minY { frame.origin.y = visible.minY }
+            if frame.maxY > visible.maxY { frame.origin.y = visible.maxY - size.height }
+            if frame.maxX > visible.maxX { frame.origin.x = max(visible.minX, visible.maxX - size.width) }
+            window.setFrame(frame, display: true, animate: !reduceMotion)
+        }
+    }
+
     private static func anchorID(_ day: Date) -> String { "day-\(Int(day.timeIntervalSince1970))" }
 
     /// The last day whose group has reached the pinned bar; the last day once scrolled to
@@ -220,7 +252,14 @@ struct ContentView: View {
         } else {
             ToolbarItem(placement: .navigation) { toolbarTitle }
         }
-        ToolbarItemGroup(placement: .primaryAction) {
+        // Title on the left, then a flexible space, so the week controls and refresh sit
+        // at the trailing edge and stay put whether or not the title is showing.
+        if #available(macOS 26.0, *) {
+            ToolbarSpacer(.flexible)
+        } else {
+            ToolbarItem { Spacer() }
+        }
+        ToolbarItemGroup(placement: .automatic) {
             ControlGroup {
                 Button {
                     Task { await model.show(week: (model.weekNumber ?? 2) - 1) }
@@ -438,7 +477,7 @@ private struct DayGroup: View {
                     }
                 } label: {
                     HStack(spacing: 3) {
-                        Text("\(day.matches.count) results")
+                        Text(day.matches.count == 1 ? "1 result" : "\(day.matches.count) results")
                         Image(systemName: "chevron.right")
                             .font(.system(size: 9, weight: .semibold))
                             .rotationEffect(.degrees(collapsed ? 0 : 90))
@@ -448,7 +487,9 @@ private struct DayGroup: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(collapsed ? "Show \(day.matches.count) results" : "Collapse results")
+                .accessibilityLabel(collapsed
+                    ? (day.matches.count == 1 ? "Show 1 result" : "Show \(day.matches.count) results")
+                    : "Collapse results")
             }
         }
         .padding(.horizontal, 2)
@@ -639,4 +680,19 @@ private struct StateMessage: View {
         }
         .frame(maxWidth: .infinity)
     }
+}
+
+/// Hands back the hosting NSWindow, for the one-time launch fit.
+private struct WindowAccessor: NSViewRepresentable {
+    let onWindow: (NSWindow) -> Void
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async { [weak view] in
+            if let window = view?.window { onWindow(window) }
+        }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
 }
