@@ -21,24 +21,29 @@ struct LiveClock: Hashable {
         Self.format(minute: minute(at: now), period: period)
     }
 
-    /// Stoppage time reads as broadcasters show it: 45+2', 90+4'.
+    /// Stoppage time reads as broadcasters show it: 45+2′, 90+4′.
     static func format(minute: Int, period: String) -> String {
-        if period == "FirstHalf", minute > 45 { return "45+\(minute - 45)'" }
-        if minute > 90 { return "90+\(minute - 90)'" }
-        return "\(minute)'"
+        if period == "FirstHalf", minute > 45 { return "45+\(minute - 45)′" }
+        if minute > 90 { return "90+\(minute - 90)′" }
+        return "\(minute)′"
     }
 }
 
-/// A live minute that ticks on its own between polls.
+/// A live minute that ticks on its own between polls, and freezes when data is stale.
 struct LiveMinuteText: View {
     let clock: LiveClock
+    var frozen = false
 
     var body: some View {
-        TimelineView(.periodic(from: clock.since, by: 60)) { context in
-            let label = clock.label(at: context.date)
-            Text(label)
-                .contentTransition(.numericText())
-                .animation(.spring(duration: 0.4, bounce: 0), value: label)
+        if frozen {
+            Text(clock.label(at: clock.since))
+        } else {
+            TimelineView(.periodic(from: clock.since, by: 60)) { context in
+                let label = clock.label(at: context.date)
+                Text(label)
+                    .contentTransition(.numericText())
+                    .animation(.spring(duration: 0.4, bounce: 0), value: label)
+            }
         }
     }
 }
@@ -47,10 +52,10 @@ struct LiveMinuteText: View {
 
 struct CountdownText: View {
     enum Style {
-        /// "in 2h 14m", "in 12m 41s"
+        /// Rows: "in 2h 14m", "in 12m 41s"
         case inline
-        /// "2h 14m", "12m 41s": always with units, so it never reads as a time of day.
-        case clock
+        /// Spotlight and widget: "Kick-off in 2h 14m"
+        case kickoff
     }
 
     let kickoff: Date
@@ -66,40 +71,39 @@ struct CountdownText: View {
     }
 
     /// Nil when kickoff is more than a day away; a countdown that far out is noise.
+    /// Always with units, so it never reads as a time of day.
     static func text(until kickoff: Date, now: Date, style: Style) -> String? {
         let seconds = Int(kickoff.timeIntervalSince(now).rounded(.up))
         if seconds <= 0 { return "Kick-off" }
-        if seconds >= 24 * 3600, style == .inline { return nil }
+        if seconds >= 24 * 3600 { return nil }
         let h = seconds / 3600, m = (seconds % 3600) / 60, s = seconds % 60
         let span = h > 0 ? "\(h)h \(m)m" : String(format: "%dm %02ds", m, s)
-        return style == .inline ? "in \(span)" : span
+        return style == .inline ? "in \(span)" : "Kick-off in \(span)"
     }
 }
 
 // MARK: - Goal
 
-/// The scoring club's kit fills the fixture, with a scorebug-black plate for legibility.
+/// The scoring club's kit fills the fixture; a black capsule carries "Goal" and the scorer.
 struct GoalBanner: View {
     let team: Team
-    /// Named once the events feed has the goal; the club name stands in until then.
     var scorer: ScorerLine? = nil
-    var large = false
 
     var body: some View {
         ZStack {
-            KitSwatch(kit: team.kit, stripeWidth: large ? 12 : 8)
+            KitFill(kit: team.kit, stripeWidth: 8)
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(scorer?.isOwnGoal == true ? "Own goal" : "Goal")
-                    .font(Typeface.display(large ? 34 : 22))
-                    .tracking(0.5)
+                    .typeface(Typeface.meta(15, weight: .semibold))
                 Text(scorer?.name ?? team.shortName)
-                    .font(Typeface.team(large ? 15 : 13))
-                    .opacity(0.8)
+                    .typeface(Typeface.meta(13))
+                    .opacity(0.7)
             }
             .foregroundStyle(Palette.scorebugInk)
-            .padding(.horizontal, large ? 20 : 14)
-            .padding(.vertical, large ? 8 : 5)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 7)
             .background(Palette.scorebug, in: Capsule())
+            .shadow(color: .black.opacity(0.25), radius: 9, y: 4)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Goal, \(scorer?.fullName.map { "\($0), " } ?? "")\(team.name)")
@@ -119,7 +123,7 @@ private struct SweepMask: ViewModifier {
 }
 
 extension AnyTransition {
-    /// Sweeps in from the scoring side, sweeps out across the pitch.
+    /// Wipes in from the scoring side, wipes out across the pitch.
     static func goalSweep(from side: GoalSide) -> AnyTransition {
         let start: UnitPoint = side == .home ? .leading : .trailing
         let end: UnitPoint = side == .home ? .trailing : .leading
@@ -134,23 +138,16 @@ extension AnyTransition {
 
 // MARK: - Red cards
 
-/// Red cards as a badge on the club's crest: extra cards fan out behind the first,
-/// and a surface-coloured edge keeps them legible over any crest.
+/// Small inline cards beside the club name, one per sending-off.
 struct RedCards: View {
     let count: Int
-    var size: CGFloat = 1
 
     var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            ForEach((0..<min(count, 3)).reversed(), id: \.self) { index in
-                RoundedRectangle(cornerRadius: 1.5 * size, style: .continuous)
+        HStack(spacing: 2) {
+            ForEach(0..<min(count, 3), id: \.self) { _ in
+                RoundedRectangle(cornerRadius: 1, style: .continuous)
                     .fill(Palette.live)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 1.5 * size, style: .continuous)
-                            .strokeBorder(Palette.surface, lineWidth: 1.2)
-                    }
-                    .frame(width: 8 * size, height: 11 * size)
-                    .rotationEffect(.degrees(Double(index) * 12), anchor: .bottomLeading)
+                    .frame(width: 6, height: 8)
             }
         }
         .accessibilityElement(children: .ignore)
@@ -158,14 +155,14 @@ struct RedCards: View {
     }
 }
 
-extension View {
-    /// Pins a red-card badge to the top corner of a crest, outside the name's space.
-    func redCardBadge(_ count: Int?, size: CGFloat = 1) -> some View {
-        overlay(alignment: .topTrailing) {
-            if let count, count > 0 {
-                RedCards(count: count, size: size)
-                    .offset(x: 3 * size, y: -2 * size)
-            }
-        }
+/// The favourite club's star: small, tertiary ink, nothing louder.
+struct FavouriteStar: View {
+    var size: CGFloat = 9
+
+    var body: some View {
+        Image(systemName: "star.fill")
+            .font(.system(size: size))
+            .foregroundStyle(Palette.inkTertiary)
+            .accessibilityLabel("Your club")
     }
 }

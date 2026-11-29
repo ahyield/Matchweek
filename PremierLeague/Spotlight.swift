@@ -1,187 +1,177 @@
 import SwiftUI
 
-/// The match that matters right now: the live game (switchable when several are on),
-/// or the next kickoff with a running countdown.
-struct Spotlight: View {
+/// The match that matters right now, promoted out of its day group into the one raised
+/// card in the window. It replaces that match's row, so nothing appears twice.
+struct SpotlightCard: View {
     let model: MatchweekModel
-    let matches: [Match]
+    let match: Match
 
-    @State private var selection = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var match: Match { matches[min(selection, matches.count - 1)] }
+    private var stale: Bool { model.isStale(match) }
 
     var body: some View {
-        VStack(spacing: 0) {
-            card
-                .id(match.id)
-                .transition(.opacity)
-            if matches.count > 1 { pager.padding(.top, 8) }
-        }
-        .animation(.easeOut(duration: 0.2), value: match.id)
-        .onChange(of: matches.count) { _, count in selection = min(selection, max(count - 1, 0)) }
-    }
-
-    private var card: some View {
         let goal = model.goal(for: match)
-        return VStack(spacing: 16) {
+        let scorers = model.scorers(for: match)
+        VStack(spacing: 0) {
             header
-            HStack(alignment: .top, spacing: 8) {
-                club(match.homeTeam, scorers: model.scorers(for: match)?.home ?? [])
-                VStack(spacing: 8) {
-                    Scorebug(match: match, size: .spotlight, punch: reduceMotion ? nil : goal?.id)
+            HStack(alignment: .top, spacing: 12) {
+                club(match.homeTeam, lines: scorers?.home ?? [])
+                VStack(spacing: 10) {
+                    Scorebug(match: match, size: .spotlight, punch: model.punch(for: match), isStale: stale,
+                             heldScore: goal.flatMap { g in g.homeBefore.flatMap { h in g.awayBefore.map { (h, $0) } } })
                     if match.status == .upcoming {
-                        CountdownText(kickoff: match.kickoff, style: .clock)
-                            .font(Typeface.score(20))
-                            .foregroundStyle(Palette.ink)
+                        Group {
+                            if match.isKickoffDue() {
+                                Text("Kick-off")
+                            } else {
+                                CountdownText(kickoff: match.kickoff, style: .kickoff)
+                            }
+                        }
+                        .typeface(Typeface.meta(13))
+                        .foregroundStyle(Palette.inkSecondary)
                     }
                 }
-                club(match.awayTeam, scorers: model.scorers(for: match)?.away ?? [])
+                club(match.awayTeam, lines: scorers?.away ?? [])
             }
-            if let minute = match.minute, match.status.isLive {
-                MatchProgress(minute: minute, clock: model.clock(for: match), period: match.period)
+            .padding(.top, 18)
+            if match.status.isLive {
+                MatchProgress(match: match, clock: model.clock(for: match), scorers: scorers, stale: stale)
+                    .padding(.top, 20)
             }
         }
-        .padding(.horizontal, 44)
-        .padding(.top, 14)
-        .padding(.bottom, 16)
+        .padding(.horizontal, 40)
+        .padding(.top, 18)
+        .padding(.bottom, 20)
         .background {
-            KitField(home: match.homeTeam.kit, away: match.awayTeam.kit,
-                     tabWidth: 28, stripeWidth: 6, trimWidth: 3)
+            KitEdges(home: match.homeTeam.kit, away: match.awayTeam.kit, width: 5, stripeWidth: 3)
         }
         .overlay {
             if let goal {
-                GoalBanner(team: goal.side == .home ? match.homeTeam : match.awayTeam,
-                           scorer: goal.scorer, large: true)
+                GoalBanner(team: goal.side == .home ? match.homeTeam : match.awayTeam, scorer: goal.scorer)
                     .id(goal.id)
                     .transition(reduceMotion ? .opacity : .goalSweep(from: goal.side))
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.hairline)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(match.accessibilityDescription)
+        .spotlightSurface()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Featured, " + match.accessibilityDescription(favouriteID: model.favouriteID, stale: stale))
     }
 
     private var header: some View {
         HStack(spacing: 8) {
-            if match.status.isLive {
-                HStack(spacing: 5) {
-                    LiveDot(size: 6)
-                    Group {
-                        if case .live = match.status, let clock = model.clock(for: match) {
-                            LiveMinuteText(clock: clock)
-                        } else {
-                            Text(match.statusText ?? "Live")
-                        }
+            switch match.status {
+            case .live:
+                HStack(spacing: 6) {
+                    LiveDot(mode: stale ? .stale : .pulsing)
+                    if let clock = model.clock(for: match) {
+                        LiveMinuteText(clock: clock, frozen: stale)
+                    } else {
+                        Text(match.statusText ?? "Live")
                     }
                 }
-                .font(Typeface.label(12))
-                .foregroundStyle(Palette.live)
-            } else {
-                Text("Next up")
-                    .font(Typeface.label(12))
-                    .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(stale ? Palette.inkTertiary : Palette.live)
+            case .halfTime:
+                HStack(spacing: 6) {
+                    LiveDot(mode: stale ? .stale : .still)
+                    Text("Half-time")
+                }
+                .foregroundStyle(stale ? Palette.inkTertiary : Palette.live)
+            default:
+                Text("Next up").foregroundStyle(Palette.inkSecondary)
             }
             Spacer(minLength: 8)
             if let stadium = match.stadium {
-                Text(stadium)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Palette.inkSecondary)
-                    .lineLimit(1)
+                Text(stadium).foregroundStyle(Palette.inkTertiary).lineLimit(1)
             }
         }
+        .typeface(Typeface.meta(12))
     }
 
-    private func club(_ team: Team, scorers: [ScorerLine]) -> some View {
-        VStack(spacing: 8) {
-            RemoteCrest(team: team, size: 54)
-                .redCardBadge(team.redCards, size: 1.4)
-            Text(team.shortName)
-                .font(Typeface.team(14))
-                .foregroundStyle(match.loser?.id == team.id ? Palette.inkSecondary : Palette.ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-            if !scorers.isEmpty {
+    private func club(_ team: Team, lines: [ScorerLine]) -> some View {
+        let lost = match.loser?.id == team.id
+        return VStack(spacing: 10) {
+            RemoteCrest(team: team, size: 34)
+            HStack(spacing: 6) {
+                Text(team.shortName)
+                    .typeface(Typeface.team(14, lost: lost))
+                    .foregroundStyle(lost ? Palette.inkTertiary : Palette.ink)
+                    .lineLimit(1)
+                if model.favouriteID == team.id { FavouriteStar() }
+                if let red = team.redCards, red > 0 { RedCards(count: red) }
+            }
+            if !lines.isEmpty {
                 VStack(spacing: 2) {
-                    ForEach(scorers, id: \.self) { line in
-                        Text(line.text)
-                            .transition(.opacity.combined(with: .offset(y: -4)))
+                    ForEach(lines, id: \.self) { line in
+                        Text(line.text).transition(.opacity)
                     }
                 }
-                .font(.system(size: 11, weight: .medium).monospacedDigit())
+                .typeface(Typeface.meta(11.5))
                 .foregroundStyle(Palette.inkSecondary)
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .animation(.spring(duration: 0.35, bounce: 0), value: scorers)
+                .padding(.top, -2)
+                .animation(.spring(duration: 0.35, bounce: 0), value: lines)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .top)
-    }
-
-    /// Clickable dots, one per live game. No auto-rotation: the menu bar already cycles.
-    private var pager: some View {
-        HStack(spacing: 6) {
-            ForEach(matches.indices, id: \.self) { index in
-                Button {
-                    selection = index
-                } label: {
-                    Capsule()
-                        .fill(index == selection ? Palette.ink : Palette.ink.opacity(0.2))
-                        .frame(width: index == selection ? 16 : 6, height: 6)
-                        .padding(.vertical, 6)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(matches[index].accessibilityDescription)
-                .accessibilityAddTraits(index == selection ? .isSelected : [])
-            }
-        }
-        .animation(.spring(duration: 0.25, bounce: 0), value: selection)
+        .padding(.top, 6)
+        .frame(maxWidth: .infinity)
     }
 }
 
-/// 90 minutes as a rail: played time fills in, half-time is notched, and the head
-/// carries the live dot. Runs on the locally ticking clock between polls.
+/// 90 minutes as a rail: played time fills in, half-time is notched, and each goal is a
+/// tick in the scoring club's colour. Runs on the locally ticking clock between polls.
 private struct MatchProgress: View {
-    let minute: Int
+    let match: Match
     let clock: LiveClock?
-    let period: String
+    let scorers: MatchScorers?
+    let stale: Bool
 
     var body: some View {
         TimelineView(.periodic(from: clock?.since ?? .now, by: 60)) { context in
-            let played = clock?.minute(at: context.date) ?? minute
-            let progress = min(Double(played) / 90, 1)
-            VStack(spacing: 5) {
+            let played: Double = {
+                if match.status == .halfTime { return 0.5 }
+                let minute = stale ? clock?.minute : clock?.minute(at: context.date)
+                return min(Double(minute ?? match.minute ?? 0) / 90, 1)
+            }()
+            VStack(spacing: 8) {
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
-                        Capsule().fill(Palette.ink.opacity(0.1))
-                        Capsule().fill(Palette.ink)
-                            .frame(width: max(geo.size.width * progress, 4))
-                        Rectangle()
-                            .fill(Palette.surface)
-                            .frame(width: 2)
-                            .offset(x: geo.size.width * 0.5 - 1)
-                        LiveDot(size: 7)
-                            .offset(x: max(geo.size.width * progress - 3.5, 0))
+                        Capsule().fill(Palette.hairlineStrong).frame(height: 2)
+                        Capsule().fill(stale ? Palette.inkTertiary : Palette.ink)
+                            .frame(width: geo.size.width * played, height: 2)
+                        Palette.inkTertiary
+                            .frame(width: 1, height: 8)
+                            .offset(x: geo.size.width / 2)
+                        ForEach(ticks, id: \.offset) { tick in
+                            Circle()
+                                .fill(tick.colour)
+                                .overlay(Circle().strokeBorder(Palette.hairlineStrong, lineWidth: 0.5))
+                                .frame(width: 5, height: 5)
+                                .offset(x: geo.size.width * tick.position - 2.5, y: -6.5)
+                        }
                     }
-                    .animation(.spring(duration: 0.6, bounce: 0), value: progress)
+                    .frame(height: 8)
+                    .animation(.spring(duration: 0.6, bounce: 0), value: played)
                 }
-                .frame(height: 4)
+                .frame(height: 8)
                 HStack {
-                    Text("KO")
+                    Text("0′")
                     Spacer()
-                    Text("HT")
+                    Text("45′")
                     Spacer()
-                    Text("FT")
+                    Text("90′")
                 }
-                .font(Typeface.label(9))
+                .typeface(Typeface.meta(10.5))
                 .foregroundStyle(Palette.inkTertiary)
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(minute) of 90 minutes played")
+        .accessibilityHidden(true)
+    }
+
+    private var ticks: [(offset: Int, position: CGFloat, colour: Color)] {
+        guard let scorers else { return [] }
+        let home = scorers.home.map { (CGFloat($0.minuteValue) / 90, match.homeTeam.kit.primary) }
+        let away = scorers.away.map { (CGFloat($0.minuteValue) / 90, match.awayTeam.kit.primary) }
+        return (home + away).enumerated().map { ($0.offset, $0.element.0, $0.element.1) }
     }
 }

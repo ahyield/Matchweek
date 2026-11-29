@@ -1,30 +1,36 @@
 # pLeague
 
-A native macOS app for following the Premier League: today's fixtures, live scores and scorers, a desktop widget, and a live ticker in the menu bar.
+A calm, native macOS app for following the Premier League: today's games, live scores and scorers, desktop widgets, and a live ticker in the menu bar.
 
-Built with SwiftUI and WidgetKit. No accounts, no API keys, no third-party dependencies.
+Built with SwiftUI and WidgetKit. No accounts, no API keys, no third-party code.
 
 <p align="center">
-  <img src="docs/screenshot.png" width="460" alt="pLeague showing Matchweek 12 on today's games: a spotlight card for Arsenal v Man City counting down to kickoff, full-time results with each club's kit on the row edges, and Fulham v Bournemouth expanded to show its scorers, half-time score and attendance">
+  <img src="docs/screenshot.png" width="460" alt="pLeague showing Matchweek 12: a day bar with Friday, Saturday and Today, Saturday's results as compact rows, Arsenal 1–2 Man City live at 50 minutes in the raised spotlight card with its scorers and goal ticks, and today's full-time results in a grouped list with thin kit edges">
 </p>
 
 ## Features
 
-**Today first.** The window opens on today's games. A matchday strip switches between each day of the matchweek or the whole week. If there are no games today, it opens on the next matchday instead.
+**One typeface, one accent, one black plate.** Each day is a quiet grouped list. Scores sit on a black plate, live play is the only thing in red, and each club shows as a thin edge in its real home kit, stripes included.
 
-**Live, without hammering the API.** Live games refresh every 30 seconds, and the match clock keeps ticking between refreshes. Stoppage time reads as broadcasters show it (45+2', 90+4').
+**Today first.** The window opens on today's games. The day bar under the header jumps between matchdays and pins under the toolbar as you scroll. Days that are finished collapse to compact results.
 
-**Spotlight.** The live game, or the next kickoff with a countdown, sits at the top with a 90-minute progress rail.
+**Your club.** Pick a club and its games get the spotlight, the menu bar, the small widget and goal alerts.
 
-**Goals.** When a goal goes in, the scoring club's kit sweeps across the fixture, the scoreboard punches, and a macOS notification names the scorer.
+**Spotlight.** The one raised card: your club's game, else the only live game, else the next kickoff with a countdown. It shows scorers and a 90-minute rail with each goal marked in the scoring club's colour.
 
-**Scorers.** Live games show who scored under each team. Click any finished game to see its scorers, half-time score, kickoff, ground and attendance.
+**Live, without hammering the API.** Live games refresh every 30 seconds and the match clock keeps ticking between refreshes. Stoppage time reads as broadcasters show it (45+2′, 90+4′). If the feed goes quiet for a minute, live marks turn grey and the clock stops, so stale scores never look current.
 
-**Kit swatches.** Each fixture carries both clubs' real home kits, stripes included, instead of generic team colours.
+**Goals.** The scoring club's kit wipes across the fixture with the scorer's name, then the new score lands on the plate with a small punch.
 
-**Widget.** Small, medium and large desktop widgets. The small one features the live game or the next kickoff; the larger ones list the matchweek.
+**Match details.** Click any game for a goal timeline (home goals above the line, away below), the half-time score, kickoff, attendance and ground.
 
-**Menu bar ticker.** The live score (`BHA 0-1 NEW 83'`) sits in the menu bar, cycling between games when several are on. Click it for the whole week. It keeps running after the window is closed.
+**Notifications.** Score in the title, scorer in the body ("Goal, Szoboszlai 5′. Liverpool lead."). Kick-off, half-time and full-time alerts for your club. Each match is its own thread.
+
+**Menu bar.** One line of text: a fresh goal first, then your club, then whichever game is live. Click it for the whole week. It keeps running after the window closes.
+
+**Widgets.** Small, medium and large, in the same visual language. Tapping a match opens it in the app.
+
+**Settings.** Your club, light or dark appearance, open at login, which goals alert you, and what the menu bar shows.
 
 ## Requirements
 
@@ -34,20 +40,24 @@ Built with SwiftUI and WidgetKit. No accounts, no API keys, no third-party depen
 ## Getting started
 
 1. Clone the repo and open `PremierLeague.xcodeproj`.
-2. Select the **PremierLeague** target, open **Signing & Capabilities**, and choose your own team for both the app and the **PremierLeagueWidget** target. If you change the bundle identifiers, keep the widget's as a child of the app's (for example `com.you.PremierLeague.Widget`).
-3. Run the **PremierLeague** scheme.
-4. To add the widget, right-click the desktop, choose **Edit Widgets**, and search for "Premier League". macOS lists it only after the app has launched once with valid signing.
+2. Select the **PremierLeague** target, open **Signing & Capabilities**, and choose your own team for both the app and the **PremierLeagueWidget** target. The shared app group (`<team id>.com.ahyield.pleague`) is built from your team automatically. If you change the bundle identifiers, keep the widget's as a child of the app's (for example `com.you.PremierLeague.Widget`).
+3. Run the **PremierLeague** scheme. On first launch it offers to pick your club.
+4. To add a widget, right-click the desktop, choose **Edit Widgets**, and search for "Premier League". macOS lists it only after the app has launched once with valid signing.
 
-The app asks for notification permission on first launch so it can tell you about goals.
+Notification permission is requested once you pick a club or turn goal alerts on.
 
 ## Keyboard shortcuts
 
 | Shortcut | Action |
 | --- | --- |
-| ⌘[ / ⌘] | Previous / next matchweek |
-| ⌘T | Back to today (or the next matchday) |
+| ⌘T | Back to this week |
 | ⌘R | Refresh |
-| ← / → | Move between days when the matchday strip has focus |
+| ⌘1 … ⌘7 | Jump to a day |
+| ↑ / ↓ | Move between games |
+| Return or Space | Open or close a game's details |
+| ⌘C | Copy the selected score |
+| ⌘, | Settings |
+| ⌘O | Open the window (from the menu bar) |
 | ⇧⌘G | Simulate a goal (debug builds only) |
 
 ## How it works
@@ -64,7 +74,7 @@ The app reads the public JSON API behind premierleague.com:
 
 Club crests load from `resources.premierleague.com`.
 
-There is no "current matchweek" endpoint, so the app finds it: a week counts as over once nothing in it is live and about 18 hours have passed since its last kickoff. A binary search over weeks 1 to 38 finds the first week that isn't over (about five requests), and the answer is remembered so later launches usually need one or two. Rearranged fixtures played weeks away from the rest of their round are ignored, so one postponed game can't pin the app to an old week.
+There is no "current matchweek" endpoint, so the app finds it: a week counts as over once nothing in it is live and about 18 hours have passed since its last kickoff. A binary search over weeks 1 to 38 finds the first week that isn't over (about five requests), and the answer is remembered in the shared app group so later launches, and the widget, usually need one or two. Rearranged fixtures played weeks away from the rest of their round are ignored, so one postponed game can't pin the app to an old week.
 
 The season and competition are constants at the top of `Shared/PremierLeagueAPI.swift`.
 
@@ -87,27 +97,34 @@ The feed's clock lags the real match and only moves when a fresh response lands.
 
 ### Widget
 
-WidgetKit limits how often widgets refresh themselves, so on its own the widget updates every two minutes during live games and hourly otherwise. While the app is running, every change it sees is pushed to the widget straight away; those reloads don't count against the widget's budget.
+WidgetKit limits how often widgets refresh themselves, so on its own the widget updates every two minutes during live games and hourly otherwise. While the app is running, every change it sees is pushed to the widget straight away; those reloads don't count against the widget's budget. The widget reads your club and the last known matchweek from the shared app group. It always follows your Mac's appearance, because macOS draws widgets itself.
 
 ## Project structure
 
 ```
-PremierLeague/           App target
-  PremierLeagueApp.swift   Window, menu bar extra, debug commands
-  MatchweekModel.swift     Polling, live clocks, goal detection, scorers
-  ContentView.swift        Header, list, interactive rows
-  DayStrip.swift           Matchday selector
-  Spotlight.swift          Featured match card and progress rail
-  MenuBar.swift            Menu bar label and panel
-  GoalNotifier.swift       Goal notifications
-PremierLeagueWidget/     Widget extension
-Shared/                  Compiled into both targets
-  PremierLeagueAPI.swift   API client and current-matchweek search
-  Models.swift             Decoding for fixtures, events and lineups
-  FixtureRow.swift         Fixture row and scoreboard
-  LiveViews.swift          Live clock, countdown, goal banner
-  Theme.swift              Colours, type, club kits
-Config/                  Entitlements and widget Info.plist
+PremierLeague/            App target
+  PremierLeagueApp.swift    Window, Settings, menu bar extra, Matchweek menu
+  MatchweekModel.swift      Polling, live clocks, goals, spotlight rules, ticker
+  ContentView.swift         Toolbar, header, day groups, rows, states
+  DayStrip.swift            Day bar (jump bar)
+  Spotlight.swift           Spotlight card and progress rail
+  WeekPicker.swift          Season grid popover
+  MenuBar.swift             Menu bar label and popover
+  SettingsView.swift        General, Notifications and Menu Bar settings
+  ClubPicker.swift          "Pick your club" sheet
+  GoalNotifier.swift        Notification copy and threading
+  Assets.xcassets           App icon
+PremierLeagueWidget/      Widget extension
+Shared/                   Compiled into both targets
+  PremierLeagueAPI.swift    API client and current-matchweek search
+  Models.swift              Decoding for fixtures, events and lineups
+  Scorebug.swift            The score plate
+  FixtureRow.swift          Regular and compact rows, goal timeline
+  LiveViews.swift           Live clock, countdown, goal banner
+  Theme.swift               Colours, type, club kits, surfaces
+  AppSettings.swift         Shared settings and app group
+  Fonts/                    Geist (Light, Regular, Medium, SemiBold)
+Config/                   Entitlements and Info.plists
 ```
 
 Club kit colours and patterns live in `Shared/Theme.swift`. A club that isn't listed (after promotion, say) falls back to grey with the first three letters of its name until you add it.
@@ -119,6 +136,8 @@ This is an unofficial personal project. It is not affiliated with, endorsed by, 
 ## License
 
 MIT. See [LICENSE](LICENSE). The license covers this app's source code only, not the Premier League's data, club names or crests.
+
+The bundled [Geist](https://github.com/vercel/geist-font) typeface is © The Geist Project Authors and licensed under the SIL Open Font License 1.1 (`Shared/Fonts/Geist-OFL.txt`).
 
 ## Author
 

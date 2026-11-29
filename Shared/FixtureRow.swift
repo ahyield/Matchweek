@@ -2,20 +2,26 @@ import SwiftUI
 
 enum FixtureStyle { case regular, compact }
 
-/// One fixture: each club's kit tab at its outer edge, a dark scorebug in the middle.
-/// `regular` is the app row (hover, expand, goal celebration); `compact` is the
-/// widget and menu bar table row. Interaction state is owned by the caller.
+/// One fixture inside a day group. `regular` is the app row; `compact` is the collapsed
+/// day, menu bar popover and widget row. Interaction state is owned by the caller.
 struct FixtureRow<Crest: View>: View {
     let match: Match
     var style: FixtureStyle = .regular
     var clock: LiveClock? = nil
     var goal: GoalEvent? = nil
-    /// Live games show these under each team's name; finished games list them in
-    /// the expanded details once fetched.
+    /// Live games show these under the names; finished games list them in the details.
     var scorers: MatchScorers? = nil
     var scorersUnavailable = false
+    var favouriteID: String? = nil
     var isHovered = false
     var isExpanded = false
+    var isFocused = false
+    var isStale = false
+    /// Changing this plays the plate's score punch (fired as a goal banner clears).
+    var punch: UUID? = nil
+    /// Compact sizing: the popover and widgets run smaller.
+    var compactNameSize: CGFloat = 12
+    var compactStatusWidth: CGFloat = 34
     @ViewBuilder var crest: (Team, CGFloat) -> Crest
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -29,56 +35,40 @@ struct FixtureRow<Crest: View>: View {
 
     // MARK: Regular
 
-    private static var restingTab: CGFloat { 16 }
-    private static var hoveredTab: CGFloat { 26 }
-
     private var regular: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                HStack(spacing: 9) {
-                    crest(match.homeTeam, 30)
-                        .redCardBadge(match.homeTeam.redCards)
-                    teamName(match.homeTeam, size: 14)
-                    Spacer(minLength: 0)
-                }
-                .frame(maxWidth: .infinity)
-
-                VStack(spacing: 5) {
-                    Scorebug(match: match, size: .regular, punch: reduceMotion ? nil : goal?.id)
+            HStack(spacing: 14) {
+                side(match.homeTeam, leading: true)
+                VStack(spacing: 4) {
+                    Scorebug(match: match, size: .regular, punch: punch, isStale: isStale,
+                             heldScore: goal.flatMap(Self.held))
                     statusLine
                 }
-
-                HStack(spacing: 9) {
-                    Spacer(minLength: 0)
-                    teamName(match.awayTeam, size: 14)
-                    crest(match.awayTeam, 30)
-                        .redCardBadge(match.awayTeam.redCards)
-                }
-                .frame(maxWidth: .infinity)
+                side(match.awayTeam, leading: false)
             }
 
             if match.status.isLive, let scorers, !scorers.isEmpty {
-                HStack(alignment: .top, spacing: 10) {
-                    scorerList(scorers.home, alignment: .leading)
-                    Color.clear.frame(width: ScorebugSize.regular.width)
-                    scorerList(scorers.away, alignment: .trailing)
+                HStack(alignment: .top, spacing: 14) {
+                    scorerText(scorers.home, alignment: .leading)
+                    Color.clear.frame(width: ScorebugSize.regular.width, height: 1)
+                    scorerText(scorers.away, alignment: .trailing)
                 }
-                .padding(.horizontal, 39) // aligns with the names, past the crests
+                .padding(.horizontal, 4)
                 .padding(.top, 6)
                 .transition(.opacity)
             }
 
             if isExpanded {
                 details
-                    .transition(.opacity.combined(with: .offset(y: -6)))
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -6)))
             }
         }
-        .padding(.horizontal, 32) // clears the hovered kit tab
-        .padding(.vertical, 10)
+        .padding(.horizontal, 24)
+        .padding(.top, 12)
+        .padding(.bottom, 11)
+        .background(Palette.ink.opacity(isHovered ? 0.025 : 0))
         .background {
-            KitField(home: match.homeTeam.kit, away: match.awayTeam.kit,
-                     tabWidth: isHovered ? Self.hoveredTab : Self.restingTab)
-                .overlay { if isHovered { clubCodes.transition(.opacity) } }
+            KitEdges(home: match.homeTeam.kit, away: match.awayTeam.kit, width: isHovered ? 8 : 4)
         }
         .overlay {
             if let goal {
@@ -87,173 +77,169 @@ struct FixtureRow<Crest: View>: View {
                     .transition(reduceMotion ? .opacity : .goalSweep(from: goal.side))
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(isHovered ? Palette.ink.opacity(0.16) : Palette.hairline)
+            if isFocused {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Palette.focus.opacity(0.55), lineWidth: 3)
+                    .padding(-1)
+            }
         }
-        .shadow(color: .black.opacity(isHovered ? 0.18 : 0), radius: 8, y: 3)
-        .offset(y: isHovered && !reduceMotion ? -1 : 0)
+        .contentShape(Rectangle())
         .animation(.spring(duration: 0.22, bounce: 0), value: isHovered)
         .animation(.spring(duration: 0.35, bounce: 0), value: isExpanded)
         .animation(.spring(duration: 0.35, bounce: 0), value: scorers)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(match.accessibilityDescription)
+        .accessibilityLabel(match.accessibilityDescription(favouriteID: favouriteID, stale: isStale))
         .accessibilityValue([scorersDescription, isExpanded ? detailsDescription : ""]
             .filter { !$0.isEmpty }.joined(separator: ". "))
+    }
+
+    private static func held(_ goal: GoalEvent) -> (home: Int, away: Int)? {
+        guard let home = goal.homeBefore, let away = goal.awayBefore else { return nil }
+        return (home, away)
+    }
+
+    private func side(_ team: Team, leading: Bool) -> some View {
+        let lost = match.loser?.id == team.id
+        let name = Text(team.shortName)
+            .typeface(Typeface.team(13.5, lost: lost))
+            .foregroundStyle(lost ? Palette.inkTertiary : Palette.ink)
+            .lineLimit(1)
+            .truncationMode(.tail)
+        let extras = HStack(spacing: 4) {
+            if favouriteID == team.id { FavouriteStar() }
+            if let red = team.redCards, red > 0 { RedCards(count: red) }
+        }
+        return HStack(spacing: 10) {
+            if leading {
+                crest(team, 18)
+                name
+                extras
+                Spacer(minLength: 0)
+            } else {
+                Spacer(minLength: 0)
+                extras
+                name
+                crest(team, 18)
+            }
+        }
+        .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder
     private var statusLine: some View {
         HStack(spacing: 5) {
-            if match.status.isLive { LiveDot(size: 5) }
-            if case .live = match.status, let clock {
-                LiveMinuteText(clock: clock)
-            } else if match.status == .upcoming {
-                CountdownText(kickoff: match.kickoff)
-            } else {
-                Text(match.statusText ?? " ")
+            switch match.status {
+            case .live:
+                LiveDot(mode: isStale ? .stale : .pulsing)
+                Group {
+                    if let clock {
+                        LiveMinuteText(clock: clock, frozen: isStale)
+                    } else {
+                        Text(match.statusText ?? "Live")
+                    }
+                }
+                .typeface(Typeface.meta(11, weight: .medium))
+                .foregroundStyle(isStale ? Palette.inkTertiary : Palette.live)
+            case .halfTime:
+                LiveDot(mode: isStale ? .stale : .still)
+                Text("Half-time")
+                    .typeface(Typeface.meta(11, weight: .medium))
+                    .foregroundStyle(isStale ? Palette.inkTertiary : Palette.live)
+            case .finished:
+                Text("Full time").typeface(Typeface.meta(11)).foregroundStyle(Palette.inkTertiary)
+            case .other(let text):
+                Text(text).typeface(Typeface.meta(11)).foregroundStyle(Palette.warning)
+            case .upcoming:
+                if match.isKickoffDue() {
+                    Text("Kick-off").typeface(Typeface.meta(11)).foregroundStyle(Palette.inkSecondary)
+                } else {
+                    CountdownText(kickoff: match.kickoff)
+                        .typeface(Typeface.meta(11))
+                        .foregroundStyle(Palette.inkSecondary)
+                }
             }
         }
-        .font(Typeface.label(11))
-        .foregroundStyle(match.status == .upcoming ? Palette.inkSecondary : match.statusColor)
+        .lineLimit(1)
         .frame(height: 12)
     }
 
-    private func scorerList(_ lines: [ScorerLine], alignment: TextAlignment) -> some View {
+    private func scorerText(_ lines: [ScorerLine], alignment: TextAlignment) -> some View {
         Text(lines.map(\.text).joined(separator: ", "))
-            .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+            .typeface(Typeface.meta(11.5))
             .foregroundStyle(Palette.inkSecondary)
             .multilineTextAlignment(alignment)
-            .lineLimit(3)
+            .lineSpacing(2)
             .frame(maxWidth: .infinity, alignment: alignment == .leading ? .leading : .trailing)
     }
 
-    /// Club codes printed on the widened kit tabs, read bottom-to-top like a shirt tag.
-    private var clubCodes: some View {
-        HStack(spacing: 0) {
-            codeTag(match.homeTeam, angle: -90)
-            Spacer(minLength: 0)
-            codeTag(match.awayTeam, angle: 90)
-        }
-    }
-
-    private func codeTag(_ team: Team, angle: Double) -> some View {
-        Text(team.code)
-            .font(Typeface.label(9))
-            .tracking(0.6)
-            .foregroundStyle(Palette.scorebugInk)
-            .padding(.horizontal, 4)
-            .padding(.vertical, 1)
-            .background(Palette.scorebug.opacity(0.85), in: Capsule())
-            .fixedSize()
-            .rotationEffect(.degrees(angle))
-            .frame(width: Self.hoveredTab)
-    }
+    // MARK: Details
 
     private var details: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Rectangle()
-                .fill(Palette.hairline)
-                .frame(height: 1)
-            if showsResultGoals {
-                resultGoals
+        VStack(alignment: .leading, spacing: 14) {
+            Palette.hairline.frame(height: 1)
+            if showsRail {
+                if let scorers, !scorers.isEmpty {
+                    GoalRail(match: match, scorers: scorers, playedFraction: playedFraction)
+                        .transition(.opacity)
+                } else {
+                    Text(scorersUnavailable ? "Scorers unavailable. Open the match again to retry." : "Loading scorers")
+                        .typeface(Typeface.meta(11))
+                        .foregroundStyle(Palette.inkTertiary)
+                        .frame(height: 50)
+                        .transition(.opacity)
+                }
             }
-            HStack(alignment: .top, spacing: 16) {
-                if let halfTime = match.halfTimeText {
-                    detail("Half-time", halfTime)
-                }
+            HStack(alignment: .top, spacing: 28) {
+                detail("Half-time", match.halfTimeText ?? "—")
                 detail("Kick-off", match.kickoff.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute()))
-                if let attendance = match.attendance {
-                    detail("Attendance", attendance.formatted())
-                }
+                detail("Attendance", match.attendance?.formatted() ?? "—")
                 Spacer(minLength: 0)
             }
             if let ground = match.ground {
-                Label(ground, systemImage: "mappin.and.ellipse")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Palette.inkSecondary)
-            }
-        }
-        .padding(.top, 12)
-        .padding(.bottom, 2)
-    }
-
-    /// Finished games with goals list their scorers in the details. Live games
-    /// already show them under the teams, so they aren't repeated here.
-    private var showsResultGoals: Bool {
-        !match.status.isLive && match.status != .upcoming
-            && (match.homeTeam.score ?? 0) + (match.awayTeam.score ?? 0) > 0
-    }
-
-    @ViewBuilder
-    private var resultGoals: some View {
-        if let scorers {
-            HStack(alignment: .top, spacing: 12) {
-                goalColumn(scorers.home, alignment: .leading)
-                goalColumn(scorers.away, alignment: .trailing)
-            }
-            .transition(.opacity)
-        } else {
-            Text(scorersUnavailable ? "Scorers unavailable. Open the match again to retry." : "Loading scorers")
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(Palette.inkTertiary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .transition(.opacity)
-        }
-    }
-
-    private func goalColumn(_ lines: [ScorerLine], alignment: HorizontalAlignment) -> some View {
-        VStack(alignment: alignment, spacing: 4) {
-            ForEach(lines, id: \.self) { line in
-                HStack(spacing: 5) {
-                    if alignment == .leading { ball }
-                    Text(line.text)
-                        .font(.system(size: 12, weight: .medium).monospacedDigit())
-                        .foregroundStyle(Palette.ink)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    if alignment == .trailing { ball }
+                HStack(spacing: 6) {
+                    Image(systemName: "mappin.and.ellipse").font(.system(size: 11))
+                    Text(ground).typeface(Typeface.meta(12))
                 }
+                .foregroundStyle(Palette.inkSecondary)
             }
         }
-        .frame(maxWidth: .infinity, alignment: alignment == .leading ? .leading : .trailing)
+        .padding(.top, 14)
     }
 
-    private var ball: some View {
-        Image(systemName: "soccerball")
-            .font(.system(size: 9, weight: .semibold))
-            .foregroundStyle(Palette.inkTertiary)
-            .accessibilityHidden(true)
+    /// The rail shows once a game has goals; live games carry their scorers already,
+    /// finished ones load them on first expand.
+    private var showsRail: Bool {
+        match.status != .upcoming && match.totalGoals > 0
+    }
+
+    private var playedFraction: Double {
+        switch match.status {
+        case .finished: return 1
+        case .halfTime: return 0.5
+        case .live:
+            let minute = clock?.minute(at: .now) ?? match.minute ?? 0
+            return min(Double(minute) / 90, 1)
+        default: return 0
+        }
     }
 
     private func detail(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(Palette.inkTertiary)
-            Text(value)
-                .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                .foregroundStyle(Palette.ink)
+            Text(title).typeface(Typeface.meta(11)).foregroundStyle(Palette.inkTertiary)
+            Text(value).typeface(Typeface.meta(12.5, weight: .medium)).foregroundStyle(Palette.ink)
         }
     }
 
     private var scorersDescription: String {
-        guard let scorers, !scorers.isEmpty else { return "" }
-        func side(_ team: Team, _ lines: [ScorerLine]) -> String? {
-            lines.isEmpty ? nil : "\(team.shortName) scorers: " + lines.map(\.text).joined(separator: ", ")
-        }
-        return [side(match.homeTeam, scorers.home), side(match.awayTeam, scorers.away)]
-            .compactMap { $0 }.joined(separator: ". ")
+        guard let scorers, !scorers.isEmpty, match.status.isLive || isExpanded else { return "" }
+        let goals = scorers.home.map { "\(match.homeTeam.shortName) \($0.text)" }
+            + scorers.away.map { "\(match.awayTeam.shortName) \($0.text)" }
+        return "Goals: " + goals.joined(separator: ", ")
     }
 
     private var detailsDescription: String {
         var parts: [String] = []
-        if showsResultGoals, let scorers {
-            let goals = (scorers.home.map { "\(match.homeTeam.shortName) \($0.text)" }
-                + scorers.away.map { "\(match.awayTeam.shortName) \($0.text)" })
-            if !goals.isEmpty { parts.append("Goals: " + goals.joined(separator: ", ")) }
-        }
         if let halfTime = match.halfTimeText { parts.append("Half-time \(halfTime)") }
         if let attendance = match.attendance { parts.append("Attendance \(attendance.formatted())") }
         if let ground = match.ground { parts.append(ground) }
@@ -263,117 +249,127 @@ struct FixtureRow<Crest: View>: View {
     // MARK: Compact
 
     private var compact: some View {
-        HStack(spacing: 6) {
-            HStack(spacing: 6) {
-                HStack(spacing: 5) {
-                    crest(match.homeTeam, 14)
-                    teamName(match.homeTeam, size: 11)
-                    Spacer(minLength: 0)
-                }
-                .frame(maxWidth: .infinity)
-
-                Scorebug(match: match, size: .compact)
-
-                HStack(spacing: 5) {
-                    Spacer(minLength: 0)
-                    teamName(match.awayTeam, size: 11)
-                    crest(match.awayTeam, 14)
-                }
-                .frame(maxWidth: .infinity)
+        HStack(spacing: 10) {
+            HStack(spacing: 7) {
+                crest(match.homeTeam, 12)
+                compactName(match.homeTeam)
+                Spacer(minLength: 0)
             }
-            .padding(.horizontal, 11) // 5pt kit tab + 6pt
-            .frame(maxHeight: .infinity)
-            .background {
-                KitField(home: match.homeTeam.kit, away: match.awayTeam.kit,
-                         tabWidth: 5, stripeWidth: 1.25, trimWidth: 1)
+            .frame(maxWidth: .infinity)
+
+            Scorebug(match: match, size: .compact, isStale: isStale)
+
+            HStack(spacing: 7) {
+                Spacer(minLength: 0)
+                compactName(match.awayTeam)
+                crest(match.awayTeam, 12)
             }
-            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+            .frame(maxWidth: .infinity)
 
             Group {
                 if case .live = match.status, let clock {
-                    LiveMinuteText(clock: clock)
+                    LiveMinuteText(clock: clock, frozen: isStale)
                 } else {
                     Text(match.compactStatusText)
                 }
             }
-            .font(Typeface.label(10))
-            .foregroundStyle(match.status.isLive ? Palette.live : Palette.inkTertiary)
-            .frame(width: 30, alignment: .trailing)
+            .typeface(Typeface.meta(11, weight: match.status.isLive ? .medium : .regular))
+            .foregroundStyle(compactStatusColour)
+            .lineLimit(1)
+            .frame(width: compactStatusWidth, alignment: .trailing)
+        }
+        .padding(.leading, 18)
+        .padding(.trailing, 16)
+        .frame(maxHeight: .infinity)
+        .background {
+            KitEdges(home: match.homeTeam.kit, away: match.awayTeam.kit, width: 3, stripeWidth: 1.5, homeOnly: true)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(match.accessibilityDescription)
+        .accessibilityLabel(match.accessibilityDescription(favouriteID: favouriteID, stale: isStale))
     }
 
-    // MARK: Shared
+    private var compactStatusColour: Color {
+        switch match.status {
+        case .live, .halfTime: isStale ? Palette.inkTertiary : Palette.live
+        case .other: Palette.warning
+        default: Palette.inkTertiary
+        }
+    }
 
-    private func teamName(_ team: Team, size: CGFloat) -> some View {
+    private func compactName(_ team: Team) -> some View {
         let lost = match.loser?.id == team.id
+        // Compact rows are tight in the popover and widgets: long names ("Nott'm Forest")
+        // shrink a little before they truncate.
         return Text(team.shortName)
-            .font(Typeface.team(size, emphasised: !lost))
-            .foregroundStyle(lost ? Palette.inkSecondary : Palette.ink)
+            .typeface(Typeface.team(compactNameSize, lost: lost))
+            .foregroundStyle(lost ? Palette.inkTertiary : Palette.ink)
             .lineLimit(1)
-            .minimumScaleFactor(0.75)
+            .minimumScaleFactor(0.78)
     }
 }
 
-enum ScorebugSize {
-    case regular, compact, featured, spotlight
+// MARK: - Goal rail
 
-    var width: CGFloat { switch self { case .regular: 78; case .compact: 48; case .featured: 64; case .spotlight: 132 } }
-    var height: CGFloat { switch self { case .regular: 34; case .compact: 17; case .featured: 30; case .spotlight: 58 } }
-    var radius: CGFloat { switch self { case .regular: 8; case .compact: 4; case .featured: 7; case .spotlight: 12 } }
-    var scoreSize: CGFloat { switch self { case .regular: 25; case .compact: 14; case .featured: 23; case .spotlight: 46 } }
-    var timeSize: CGFloat { switch self { case .regular: 19; case .compact: 12; case .featured: 17; case .spotlight: 30 } }
-}
-
-struct Scorebug: View {
+/// A 90-minute timeline: home goals above the line, away goals on it with the label
+/// underneath, each dot in the scoring club's kit colour.
+struct GoalRail: View {
     let match: Match
-    var size: ScorebugSize = .regular
-    /// Changing this plays the goal punch: a quick swell and a springy settle.
-    var punch: UUID? = nil
+    let scorers: MatchScorers
+    let playedFraction: Double
+
+    private static let trackY: CGFloat = 24
 
     var body: some View {
-        ZStack {
-            if match.hasScore, let home = match.homeTeam.score, let away = match.awayTeam.score {
-                HStack(spacing: 0) {
-                    digit(home)
-                    Rectangle()
-                        .fill(Palette.scorebugInk.opacity(0.14))
-                        .frame(width: 1, height: size.height * 0.48)
-                    digit(away)
+        GeometryReader { geo in
+            let width = geo.size.width
+            ZStack(alignment: .topLeading) {
+                Palette.hairlineStrong
+                    .frame(width: width, height: 2)
+                    .offset(y: Self.trackY - 1)
+                Palette.inkTertiary
+                    .frame(width: width * playedFraction, height: 2)
+                    .offset(y: Self.trackY - 1)
+                Palette.inkTertiary
+                    .frame(width: 1, height: 10)
+                    .offset(x: width / 2, y: Self.trackY - 5)
+                ForEach(Array(scorers.home.enumerated()), id: \.offset) { _, line in
+                    marker(line, team: match.homeTeam, home: true, width: width)
                 }
-            } else {
-                Text(match.kickoff.formatted(date: .omitted, time: .shortened))
-                    .font(Typeface.score(size.timeSize))
-                    .foregroundStyle(Palette.scorebugInk.opacity(0.88))
+                ForEach(Array(scorers.away.enumerated()), id: \.offset) { _, line in
+                    marker(line, team: match.awayTeam, home: false, width: width)
+                }
             }
         }
-        .frame(width: size.width, height: size.height)
-        .background(Palette.scorebug, in: RoundedRectangle(cornerRadius: size.radius, style: .continuous))
-        .overlay(alignment: .top) {
-            // Broadcast-style live strip along the top edge of the bug.
-            if match.status.isLive {
-                Palette.live
-                    .frame(height: size == .compact ? 1.5 : size == .spotlight ? 3 : 2)
-                    .clipShape(UnevenRoundedRectangle(topLeadingRadius: size.radius,
-                                                      topTrailingRadius: size.radius,
-                                                      style: .continuous))
-            }
-        }
-        .keyframeAnimator(initialValue: 1.0, trigger: punch) { view, scale in
-            view.scaleEffect(scale)
-        } keyframes: { _ in
-            SpringKeyframe(1.18, duration: 0.14, spring: .snappy)
-            SpringKeyframe(1.0, duration: 0.6, spring: Spring(duration: 0.5, bounce: 0.45))
-        }
+        .frame(height: 50)
+        .padding(.horizontal, 6)
+        .accessibilityHidden(true)
     }
 
-    private func digit(_ value: Int) -> some View {
-        Text("\(value)")
-            .font(Typeface.score(size.scoreSize))
-            .foregroundStyle(Palette.scorebugInk)
-            .contentTransition(.numericText(value: Double(value)))
-            .animation(.spring(duration: 0.45, bounce: 0), value: value)
-            .frame(maxWidth: .infinity)
+    @ViewBuilder
+    private func marker(_ line: ScorerLine, team: Team, home: Bool, width: CGFloat) -> some View {
+        let x = width * CGFloat(line.minuteValue) / 90
+        let dotY: CGFloat = home ? Self.trackY - 4 : Self.trackY
+        let labelY: CGFloat = home ? 7 : 39
+        // Near either end the label hugs that edge instead of centring on the dot.
+        let edge: HorizontalAlignment = line.minuteValue < 14 ? .leading : line.minuteValue > 76 ? .trailing : .center
+        let labelX: CGFloat = edge == .leading ? x - 3 : edge == .trailing ? x + 3 : x
+
+        Circle()
+            .fill(team.kit.primary)
+            .frame(width: 8, height: 8)
+            .padding(1.5)
+            .background(Circle().fill(Palette.surface))
+            .overlay(Circle().strokeBorder(Palette.hairlineStrong, lineWidth: 1))
+            .position(x: x, y: dotY)
+
+        Color.clear
+            .frame(width: 0, height: 12)
+            .overlay(alignment: Alignment(horizontal: edge, vertical: .center)) {
+                Text("\(line.minute) \(line.name ?? "")")
+                    .font(Typeface.font(.semibold, 9.5))
+                    .foregroundStyle(Palette.inkSecondary)
+                    .fixedSize()
+            }
+            .position(x: labelX, y: labelY)
     }
 }

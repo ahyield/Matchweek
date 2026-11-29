@@ -1,419 +1,642 @@
+import AppKit
 import SwiftUI
 
 struct ContentView: View {
     let model: MatchweekModel
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(SettingsKey.hasSeenClubPicker, store: AppGroup.defaults) private var hasSeenClubPicker = false
 
-    /// The viewer's pick, remembered with the week it was made in. Anything else
-    /// (another week, a day that no longer exists, no pick yet) falls back to the
-    /// focus day, so midnight rollover and week changes need no bookkeeping.
-    @State private var picked: (week: Int, filter: DayFilter)?
-
-    private var filter: DayFilter {
-        guard let week = model.matchweek else { return .week }
-        if let picked, picked.week == week.number, Self.isValid(picked.filter, in: week) {
-            return picked.filter
-        }
-        return defaultFilter(for: week)
-    }
+    @State private var titleInToolbar = false
+    /// A day the viewer just jumped to, held until they scroll by hand.
+    @State private var jumpedDay: Date?
+    /// Each day group's top edge and the pinned bar's bottom edge, in the scroll view's
+    /// visible coordinates. The selected day is the last one whose top has reached the bar.
+    @State private var dayTops: [Date: CGFloat] = [:]
+    @State private var barBottom: CGFloat = 0
+    @State private var barHeight: CGFloat = 42
+    @State private var atBottom = false
+    @State private var showWeekPicker = false
+    @State private var showClubPicker = false
+    @State private var expanded: Set<String> = []
+    @FocusState private var focusedMatch: String?
 
     var body: some View {
-        VStack(spacing: 0) {
-            MatchweekHeader(model: model, filter: filter, select: choose)
-            content
-        }
-        .background(Palette.background.ignoresSafeArea())
-        .background {
-            // Cmd-T: back to the focus day. A zero-size button keeps the shortcut live.
-            Button("Show Today") { resetToFocusDay() }
-                .keyboardShortcut("t", modifiers: .command)
-                .opacity(0)
-                .frame(width: 0, height: 0)
-                .accessibilityHidden(true)
-        }
-    }
-
-    @ViewBuilder
-    private var content: some View {
-        if let week = model.matchweek {
+        ScrollViewReader { proxy in
             ScrollView {
-                MatchweekList(model: model, week: week, filter: filter)
-                    .id(ContentID(week: week.number, filter: filter))
-                    .transition(slideTransition)
+                content(proxy: proxy)
+                    .frame(maxWidth: 640)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 28)
             }
             .scrollContentBackground(.hidden)
-            .animation(.easeOut(duration: 0.18), value: ContentID(week: week.number, filter: filter))
-        } else if let error = model.error {
-            LoadFailedView(message: error) { Task { await model.loadCurrent() } }
-        } else {
-            ScrollView { SkeletonList() }
-                .scrollDisabled(true)
+            .coordinateSpace(.named(Self.scrollSpace))
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 46 } action: { _, past in
+                withAnimation(.easeOut(duration: 0.2)) { titleInToolbar = past }
+            }
+            .onScrollGeometryChange(for: Bool.self) { geo in
+                geo.contentOffset.y >= geo.contentSize.height - geo.containerSize.height + geo.contentInsets.bottom - 2
+            } action: { _, bottom in
+                atBottom = bottom
+            }
+            .onScrollPhaseChange { _, phase in
+                // Scrolling by hand hands selection back to the scroll position.
+                if phase == .interacting { jumpedDay = nil }
+            }
+            .onChange(of: model.weekNumber) { _, _ in
+                jumpedDay = nil
+                dayTops = [:]
+                scrollToFocusDay(proxy)
+            }
+            .onChange(of: model.pendingFocusMatchID) { _, id in
+                guard let id else { return }
+                expanded.insert(id)
+                focusedMatch = id
+                withAnimation(.spring(duration: 0.4, bounce: 0)) { proxy.scrollTo(id, anchor: .center) }
+                model.pendingFocusMatchID = nil
+            }
+            .background { dayShortcuts(proxy) }
+        }
+        .background(Palette.background.ignoresSafeArea())
+        .toolbar { toolbar }
+        .toolbarBackgroundVisibility(titleInToolbar ? .visible : .hidden, for: .windowToolbar)
+        .navigationTitle("")
+        .onCopyCommand {
+            guard let id = focusedMatch, let match = model.matchweek?.matches.first(where: { $0.id == id }) else { return [] }
+            return [NSItemProvider(object: match.tickerText as NSString)]
+        }
+        .sheet(isPresented: $showClubPicker) {
+            ClubPicker(model: model) { showClubPicker = false }
+        }
+        .onChange(of: model.current?.number) { _, week in
+            // First launch, once the clubs are known: offer the club picker one time.
+            if week != nil, !hasSeenClubPicker, model.favouriteID == nil {
+                hasSeenClubPicker = true
+                showClubPicker = true
+            }
         }
     }
 
-    private struct ContentID: Hashable {
-        let week: Int
-        let filter: DayFilter
+    // MARK: Content
+
+    @ViewBuilder
+    private func content(proxy: ScrollViewProxy) -> some View {
+        if let week = model.matchweek {
+            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                WeekHeader(model: model, week: week)
+                    .id("header")
+                Section {
+                    if model.error != nil {
+                        OfflineNote(lastUpdated: model.lastUpdated)
+                    }
+                    if week.matches.isEmpty {
+                        EmptyWeek(model: model, week: week)
+                    }
+                    ForEach(week.days, id: \.day) { day in
+                        DayGroup(model: model, week: week, day: day,
+                                 expanded: $expanded, focusedMatch: $focusedMatch)
+                            .overlay(alignment: .top) {
+                                // A marker one bar-height above the day, so a jump lands the
+                                // day just under the pinned bar instead of behind it.
+                                Color.clear
+                                    .frame(height: barHeight)
+                                    .alignmentGuide(.top) { $0[.bottom] }
+                                    .id(Self.anchorID(day.day))
+                                    .accessibilityHidden(true)
+                            }
+                            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.scrollSpace)).minY } action: { top in
+                                dayTops[day.day] = top
+                            }
+                            .transition(weekTransition)
+                    }
+                } header: {
+                    if !week.matches.isEmpty {
+                        DayStrip(week: week, selection: selectedDay(in: week)) { day in
+                            jump(to: day, proxy: proxy)
+                        }
+                        .padding(.top, 8)
+                        .padding(.bottom, 4)
+                        .background(Palette.background)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.scrollSpace)) } action: { frame in
+                            barBottom = frame.maxY
+                            barHeight = frame.height
+                        }
+                    }
+                }
+            }
+            .id(week.number)
+            .transition(weekTransition)
+            .animation(.easeOut(duration: 0.18), value: week.number)
+            .onKeyPress(.upArrow) { moveFocus(-1, in: week, proxy: proxy) }
+            .onKeyPress(.downArrow) { moveFocus(1, in: week, proxy: proxy) }
+        } else if model.error != nil {
+            LoadFailed { Task { await model.loadCurrent() } }
+        } else {
+            LoadingSkeleton()
+        }
     }
 
-    /// The incoming day or week drifts in from the side it lives on. Kept short
-    /// because these changes are often keyboard-driven.
-    private var slideTransition: AnyTransition {
+    /// The incoming week drifts 14pt in from the side it lives on.
+    private var weekTransition: AnyTransition {
         guard !reduceMotion else { return .opacity }
         let shift: CGFloat = model.direction == .trailing ? 14 : -14
         return .asymmetric(insertion: .opacity.combined(with: .offset(x: shift)),
                            removal: .opacity.combined(with: .offset(x: -shift)))
     }
 
-    private func choose(_ next: DayFilter) {
-        guard next != filter, let week = model.matchweek else { return }
-        slide(from: filter, to: next, in: week)
-        picked = (week.number, next)
+    private static let scrollSpace = "matchweekScroll"
+
+    private static func anchorID(_ day: Date) -> String { "day-\(Int(day.timeIntervalSince1970))" }
+
+    /// The last day whose group has reached the pinned bar; the last day once scrolled to
+    /// the bottom (it may never reach the bar); a day just jumped to wins until the
+    /// viewer scrolls by hand.
+    private func selectedDay(in week: Matchweek) -> Date? {
+        let days = week.days.map(\.day)
+        if let jumpedDay, days.contains(jumpedDay) { return jumpedDay }
+        if atBottom, titleInToolbar { return days.last }
+        return days.last { (dayTops[$0] ?? .infinity) <= barBottom + 1 } ?? days.first
     }
 
-    private func resetToFocusDay() {
-        guard let week = model.matchweek else { return }
-        let target = defaultFilter(for: week)
-        if target != filter { slide(from: filter, to: target, in: week) }
-        picked = nil
+    private func jump(to day: Date, proxy: ScrollViewProxy) {
+        jumpedDay = day
+        withAnimation(reduceMotion ? nil : .spring(duration: 0.4, bounce: 0)) {
+            proxy.scrollTo(Self.anchorID(day), anchor: .top)
+        }
     }
 
-    private func slide(from old: DayFilter, to new: DayFilter, in week: Matchweek) {
-        model.setSlideDirection(Self.order(of: new, in: week) > Self.order(of: old, in: week) ? .trailing : .leading)
+    private func scrollToFocusDay(_ proxy: ScrollViewProxy) {
+        guard let week = model.matchweek, week.number == model.currentWeek,
+              let focus = week.focusDay(), focus != week.days.first?.day else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(80))
+            proxy.scrollTo(Self.anchorID(focus), anchor: .top)
+        }
     }
 
-    /// Current week opens on its focus day; other weeks open on the whole week.
-    private func defaultFilter(for week: Matchweek) -> DayFilter {
-        guard week.number == model.currentWeek, let day = week.focusDay() else { return .week }
-        return .day(day)
+    /// ⌘1…⌘7 jump to the nth day. Zero-size buttons keep the shortcuts live.
+    private func dayShortcuts(_ proxy: ScrollViewProxy) -> some View {
+        ZStack {
+            ForEach(1...7, id: \.self) { n in
+                Button("Day \(n)") {
+                    guard let days = model.matchweek?.days, days.indices.contains(n - 1) else { return }
+                    jump(to: days[n - 1].day, proxy: proxy)
+                }
+                .keyboardShortcut(KeyEquivalent(Character(String(n))), modifiers: .command)
+            }
+        }
+        .opacity(0)
+        .frame(width: 0, height: 0)
+        .accessibilityHidden(true)
     }
 
-    private static func isValid(_ filter: DayFilter, in week: Matchweek) -> Bool {
-        guard case .day(let day) = filter else { return true }
-        return week.days.contains { $0.day == day }
+    /// Order the rows appear in, for ↑↓. Collapsed days are skipped.
+    private func focusOrder(in week: Matchweek) -> [String] {
+        week.days.flatMap { day -> [String] in
+            let collapsed = model.isCollapsible(day, in: week) && !model.isExpanded(day: day.day, in: week)
+            return collapsed ? [] : day.matches.map(\.id)
+        }
     }
 
-    /// Segment position, for slide direction. "Week" sits after every day.
-    private static func order(of filter: DayFilter, in week: Matchweek) -> Int {
-        guard case .day(let day) = filter else { return Int.max }
-        return week.days.firstIndex { $0.day == day } ?? 0
+    private func moveFocus(_ delta: Int, in week: Matchweek, proxy: ScrollViewProxy) -> KeyPress.Result {
+        let order = focusOrder(in: week)
+        guard !order.isEmpty else { return .ignored }
+        let index = focusedMatch.flatMap { order.firstIndex(of: $0) } ?? (delta > 0 ? -1 : order.count)
+        let next = order[min(max(index + delta, 0), order.count - 1)]
+        focusedMatch = next
+        withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(next) }
+        return .handled
+    }
+
+    // MARK: Toolbar
+
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        // The title is text, not a control: no glass capsule around it on macOS 26.
+        if #available(macOS 26.0, *) {
+            ToolbarItem(placement: .navigation) { toolbarTitle }
+                .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .navigation) { toolbarTitle }
+        }
+        ToolbarItemGroup(placement: .primaryAction) {
+            ControlGroup {
+                Button {
+                    Task { await model.show(week: (model.weekNumber ?? 2) - 1) }
+                } label: {
+                    Label("Previous Week", systemImage: "chevron.left")
+                }
+                .disabled((model.weekNumber ?? 1) <= PremierLeagueAPI.weeks.lowerBound)
+                .help("Previous week")
+
+                Button {
+                    showWeekPicker.toggle()
+                } label: {
+                    Label("Choose Week", systemImage: "square.grid.2x2")
+                }
+                .help("Choose a week")
+                .popover(isPresented: $showWeekPicker, arrowEdge: .bottom) {
+                    WeekPicker(model: model) { showWeekPicker = false }
+                }
+
+                Button {
+                    Task { await model.show(week: (model.weekNumber ?? 0) + 1) }
+                } label: {
+                    Label("Next Week", systemImage: "chevron.right")
+                }
+                .disabled((model.weekNumber ?? 38) >= PremierLeagueAPI.weeks.upperBound)
+                .help("Next week")
+            }
+
+            Button {
+                Task { await model.refresh() }
+            } label: {
+                Label("Refresh", systemImage: "arrow.clockwise")
+                    .symbolEffect(.rotate, isActive: model.isLoading)
+            }
+            .help(model.lastUpdated.map { "Updated \($0.formatted(date: .omitted, time: .shortened))" } ?? "Refresh")
+        }
+    }
+
+    private var toolbarTitle: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(model.weekNumber.map { "Matchweek \($0)" } ?? "Matchweek")
+                .font(.system(size: 13, weight: .semibold))
+            Text(toolbarSubtitle)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+        }
+        .fixedSize()
+        .padding(.leading, 4)
+        .opacity(titleInToolbar ? 1 : 0)
+        .accessibilityHidden(!titleInToolbar)
+    }
+
+    private var toolbarSubtitle: String {
+        var parts: [String] = []
+        if let range = model.matchweek?.shortDateRange { parts.append(range) }
+        if let live = model.matchweek?.liveCount, live > 0 { parts.append("\(live) live") }
+        return parts.joined(separator: " · ")
     }
 }
 
 // MARK: - Header
 
-private struct MatchweekHeader: View {
+private struct WeekHeader: View {
     let model: MatchweekModel
-    let filter: DayFilter
-    let select: (DayFilter) -> Void
+    let week: Matchweek
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .center, spacing: 10) {
-                Text(model.weekNumber.map { "Matchweek \($0)" } ?? "Matchweek")
-                    .font(Typeface.display(30))
-                    .tracking(-0.4)
-                    .foregroundStyle(Palette.ink)
-                    .contentTransition(.numericText(value: Double(model.weekNumber ?? 0)))
-                    .animation(.spring(duration: 0.35, bounce: 0), value: model.weekNumber)
+            Text("Matchweek \(week.number)")
+                .typeface(Typeface.title(26))
+                .foregroundStyle(Palette.ink)
+                .contentTransition(.numericText(value: Double(week.number)))
+                .animation(.spring(duration: 0.35, bounce: 0), value: week.number)
+                .accessibilityAddTraits(.isHeader)
 
+            HStack(spacing: 8) {
+                if let range = week.dateRange {
+                    Text(range).foregroundStyle(Palette.inkSecondary)
+                }
+                if model.error != nil {
+                    separator
+                    HStack(spacing: 5) {
+                        Image(systemName: "wifi.slash").font(.system(size: 10, weight: .semibold))
+                        Text("Offline")
+                    }
+                    .foregroundStyle(Palette.warning)
+                } else if week.liveCount > 0 {
+                    separator
+                    HStack(spacing: 6) {
+                        LiveDot()
+                        Text("\(week.liveCount) live")
+                            .contentTransition(.numericText(value: Double(week.liveCount)))
+                    }
+                    .foregroundStyle(Palette.live)
+                }
                 Spacer(minLength: 8)
-
-                HStack(spacing: 6) {
-                    CircleButton(systemImage: "chevron.left", label: "Previous matchweek") {
-                        Task { await model.show(week: (model.weekNumber ?? 2) - 1) }
-                    }
-                    .disabled((model.weekNumber ?? 1) <= PremierLeagueAPI.weeks.lowerBound)
-                    .keyboardShortcut("[", modifiers: .command)
-
-                    CircleButton(systemImage: "chevron.right", label: "Next matchweek") {
-                        Task { await model.show(week: (model.weekNumber ?? 0) + 1) }
-                    }
-                    .disabled((model.weekNumber ?? 38) >= PremierLeagueAPI.weeks.upperBound)
-                    .keyboardShortcut("]", modifiers: .command)
-
-                    CircleButton(systemImage: "arrow.clockwise", label: "Refresh", spinning: model.isLoading) {
-                        Task { await model.refresh() }
-                    }
-                    .keyboardShortcut("r", modifiers: .command)
-                }
-            }
-
-            HStack(spacing: 10) {
-                if let range = model.matchweek?.dateRange {
-                    Text(range)
-                        .foregroundStyle(Palette.inkSecondary)
-                }
-                if let live = model.matchweek?.liveCount, live > 0 {
-                    LivePill(count: live)
-                }
-                Spacer(minLength: 0)
-                if let current = model.currentWeek, current != model.weekNumber {
-                    Button("Back to this week") { Task { await model.show(week: current) } }
-                        .buttonStyle(PressableButtonStyle())
-                        .foregroundStyle(Palette.ink)
-                        .font(.system(size: 12, weight: .semibold))
-                } else if model.error != nil, model.matchweek != nil {
-                    Label("Offline", systemImage: "wifi.slash")
-                        .foregroundStyle(Palette.warning)
+                if model.isBrowsing {
+                    Button("Back to This Week") { Task { await model.showCurrentWeek() } }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .help("⌘T")
                 } else if let updated = model.lastUpdated {
-                    Text("Updated \(updated.formatted(date: .omitted, time: .shortened))")
+                    Text(model.error != nil ? "Last updated \(time(updated))" : "Updated \(time(updated))")
                         .foregroundStyle(Palette.inkTertiary)
                 }
             }
-            .font(.system(size: 12, weight: .medium))
-            .frame(height: 18)
+            .typeface(Typeface.meta(12.5))
+            .frame(minHeight: 17)
+        }
+        .padding(.top, 10)
+        .padding(.bottom, 20)
+    }
 
-            if let week = model.matchweek, !week.matches.isEmpty {
-                DayStrip(week: week, selection: filter, select: select)
-                    .padding(.top, 8)
+    private var separator: some View {
+        Text("·").foregroundStyle(Palette.inkTertiary).accessibilityHidden(true)
+    }
+
+    private func time(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
+}
+
+/// Inline, above the list: the feed is unreachable and these scores are from a while ago.
+private struct OfflineNote: View {
+    let lastUpdated: Date?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: "wifi.slash")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Palette.warning)
+                Text("Can't reach the scores feed.\(lastUpdated.map { " Showing \($0.formatted(date: .omitted, time: .shortened))." } ?? "")")
+                    .foregroundStyle(Palette.inkSecondary)
+                Spacer(minLength: 8)
+                Text("Retrying").foregroundStyle(Palette.inkTertiary)
             }
+            .typeface(Typeface.meta(12.5))
+            .padding(.vertical, 10)
+            .padding(.horizontal, 2)
+            Palette.hairline.frame(height: 1)
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 34) // clears the traffic lights in the hidden title bar
-        .padding(.bottom, 14)
+        .padding(.top, 8)
     }
 }
 
-private struct LivePill: View {
-    let count: Int
+// MARK: - Day groups
 
-    var body: some View {
-        HStack(spacing: 5) {
-            LiveDot(size: 5)
-            Text("\(count) live")
-                .contentTransition(.numericText(value: Double(count)))
-        }
-        .font(Typeface.label(11))
-        .foregroundStyle(Palette.live)
-        .padding(.horizontal, 7)
-        .padding(.vertical, 2)
-        .background(Palette.live.opacity(0.12), in: Capsule())
-    }
-}
-
-private struct CircleButton: View {
-    let systemImage: String
-    let label: String
-    var spinning = false
-    let action: () -> Void
-
-    @Environment(\.isEnabled) private var isEnabled
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 11, weight: .bold))
-                .symbolEffect(.rotate, isActive: spinning)
-                .frame(width: 28, height: 28)
-                .foregroundStyle(isEnabled ? Palette.ink : Palette.inkTertiary)
-                .background(Palette.surface.opacity(0.9), in: Circle())
-                .overlay(Circle().strokeBorder(Palette.hairline))
-                .contentShape(Circle())
-        }
-        .buttonStyle(PressableButtonStyle())
-        .help(label)
-        .accessibilityLabel(label)
-    }
-}
-
-// MARK: - List
-
-private struct MatchweekList: View {
+private struct DayGroup: View {
     let model: MatchweekModel
     let week: Matchweek
-    let filter: DayFilter
+    let day: (day: Date, matches: [Match])
+    @Binding var expanded: Set<String>
+    var focusedMatch: FocusState<String?>.Binding
 
-    @State private var expanded: Set<String> = []
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var days: [(day: Date, matches: [Match])] {
-        guard case .day(let selected) = filter else { return week.days }
-        return week.days.filter { $0.day == selected }
-    }
-
-    /// Live games, else the next kickoff (or one the feed hasn't started yet), from
-    /// the days on screen. Only on the current week; history doesn't need a spotlight.
-    private var spotlight: [Match] {
-        guard week.number == model.currentWeek else { return [] }
-        let shown = days.flatMap(\.matches)
-        let live = shown.filter { $0.status.isLive }
-        if !live.isEmpty { return live }
-        let cutoff = Date.now.addingTimeInterval(-3 * 3600)
-        return shown.first { $0.status == .upcoming && $0.kickoff > cutoff }.map { [$0] } ?? []
-    }
-
-    /// "No games today" when the current week's focus has moved on to a later day.
-    private var noGamesTodayNote: String? {
-        guard week.number == model.currentWeek, case .day(let day) = filter,
-              !Calendar.current.isDateInToday(day), day > .now,
-              week.focusDay() == day else { return nil }
-        return "No games today. Next matchday is \(day.formatted(.dateTime.weekday(.wide)))."
+    private var collapsible: Bool { model.isCollapsible(day, in: week) }
+    private var collapsed: Bool { collapsible && !model.isExpanded(day: day.day, in: week) }
+    private var spotlight: Match? {
+        guard !collapsed, let match = model.spotlight(in: week), day.matches.contains(where: { $0.id == match.id }) else {
+            return nil
+        }
+        return match
     }
 
     var body: some View {
-        LazyVStack(alignment: .leading, spacing: 8) {
-            if let note = noGamesTodayNote {
-                Text(note)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(Palette.inkSecondary)
-                    .padding(.leading, 4)
-                    .padding(.top, 2)
+        let rows = day.matches.filter { $0.id != spotlight?.id }
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            if let spotlight {
+                SpotlightCard(model: model, match: spotlight)
+                    .contextMenu { MatchMenu(model: model, match: spotlight) }
+                    .padding(.bottom, 8)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.98)))
             }
-            if !spotlight.isEmpty {
-                Spotlight(model: model, matches: spotlight)
-                    .padding(.top, 4)
-                    .padding(.bottom, 4)
-            }
-            if week.matches.isEmpty {
-                Text("No fixtures scheduled for this matchweek yet.")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Palette.inkSecondary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 80)
-            }
-            ForEach(days, id: \.day) { day in
-                // One day on screen: the strip already says which, so skip its header.
-                if filter == .week { DayHeader(day: day.day) }
-                ForEach(day.matches) { match in
-                    InteractiveFixtureRow(match: match,
-                                          clock: model.clock(for: match),
-                                          goal: model.goal(for: match),
-                                          scorers: model.scorers(for: match),
-                                          scorersUnavailable: model.scorersUnavailable(for: match),
-                                          isExpanded: expanded.contains(match.id)) {
-                        if expanded.contains(match.id) {
-                            expanded.remove(match.id)
+            if !rows.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, match in
+                        if index > 0 {
+                            collapsed ? GroupSeparator(leading: 18, trailing: 16) : GroupSeparator()
+                        }
+                        if collapsed {
+                            FixtureRow(match: match, style: .compact, favouriteID: model.favouriteID,
+                                       isStale: model.isStale(match)) { team, size in
+                                RemoteCrest(team: team, size: size)
+                            }
+                            .frame(height: 34)
+                            .contextMenu { MatchMenu(model: model, match: match) }
                         } else {
-                            expanded.insert(match.id)
-                            Task { await model.loadScorers(for: match) }
+                            InteractiveRow(model: model, match: match, expanded: $expanded, focusedMatch: focusedMatch)
+                                .id(match.id)
                         }
                     }
                 }
+                .groupSurface()
+                .animation(.spring(duration: 0.3, bounce: 0), value: collapsed)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 20)
+        .animation(.spring(duration: 0.4, bounce: 0), value: spotlight?.id)
     }
-}
 
-/// Hover lifts the row and widens its kit tabs; click expands the match details.
-private struct InteractiveFixtureRow: View {
-    let match: Match
-    let clock: LiveClock?
-    let goal: GoalEvent?
-    let scorers: MatchScorers?
-    let scorersUnavailable: Bool
-    let isExpanded: Bool
-    let toggle: () -> Void
-
-    @State private var isHovered = false
-
-    var body: some View {
-        Button(action: toggle) {
-            FixtureRow(match: match, clock: clock, goal: goal, scorers: scorers,
-                       scorersUnavailable: scorersUnavailable,
-                       isHovered: isHovered, isExpanded: isExpanded) { team, size in
-                RemoteCrest(team: team, size: size)
-            }
-        }
-        .buttonStyle(RowPressStyle())
-        .onHover { isHovered = $0 }
-        .pointerStyle(.link)
-        .accessibilityHint(isExpanded ? "Hides match details" : "Shows match details")
-    }
-}
-
-private struct RowPressStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.985 : 1)
-            .animation(.spring(duration: 0.18, bounce: 0), value: configuration.isPressed)
-    }
-}
-
-private struct DayHeader: View {
-    let day: Date
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(day.weekdayTitle)
-                .font(.system(size: 13, weight: .bold))
+    private var header: some View {
+        let isToday = Calendar.current.isDateInToday(day.day)
+        return HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(isToday ? "Today" : day.day.weekdayTitle)
+                .typeface(Typeface.meta(13, weight: .medium))
                 .foregroundStyle(Palette.ink)
-            Text(day.dayMonthTitle)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(Palette.inkSecondary)
-            if Calendar.current.isDateInToday(day) {
-                Text("Today")
-                    .font(Typeface.label(10))
-                    .foregroundStyle(Palette.background)
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 1)
-                    .background(Palette.ink, in: Capsule())
+            Text(isToday ? day.day.formatted(.dateTime.weekday(.wide).day().month(.wide)) : day.day.dayMonthTitle)
+                .typeface(Typeface.meta(13))
+                .foregroundStyle(Palette.inkTertiary)
+            Spacer(minLength: 8)
+            if collapsible {
+                Button {
+                    withAnimation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0)) {
+                        model.toggleDay(day.day, in: week)
+                    }
+                } label: {
+                    HStack(spacing: 3) {
+                        Text("\(day.matches.count) results")
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9, weight: .semibold))
+                            .rotationEffect(.degrees(collapsed ? 0 : 90))
+                    }
+                    .typeface(Typeface.meta(12.5))
+                    .foregroundStyle(Palette.inkTertiary)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(collapsed ? "Show \(day.matches.count) results" : "Collapse results")
             }
         }
-        .padding(.leading, 4)
-        .padding(.top, 14)
-        .padding(.bottom, 2)
+        .padding(.horizontal, 2)
+        .padding(.top, 22)
+        .padding(.bottom, 10)
+        .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }
 }
 
-// MARK: - Loading and failure
+/// Hover widens the kit edges; click, Return or Space expands; ↑↓ move focus.
+private struct InteractiveRow: View {
+    let model: MatchweekModel
+    let match: Match
+    @Binding var expanded: Set<String>
+    var focusedMatch: FocusState<String?>.Binding
 
-/// Same footprint as real rows, so nothing jumps when fixtures arrive.
-private struct SkeletonList: View {
+    @State private var isHovered = false
+
+    private var isExpanded: Bool { expanded.contains(match.id) }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            RoundedRectangle(cornerRadius: 4)
-                .fill(Palette.ink.opacity(0.08))
-                .frame(width: 140, height: 12)
-                .padding(.leading, 4)
-                .padding(.top, 18)
-                .padding(.bottom, 6)
-            ForEach(0..<7, id: \.self) { _ in
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Palette.surface.opacity(0.6))
-                    .frame(height: 71)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(Palette.scorebug.opacity(0.5))
-                            .frame(width: 78, height: 34)
-                            .offset(y: -8)
-                    }
-            }
+        FixtureRow(match: match,
+                   clock: model.clock(for: match),
+                   goal: model.goal(for: match),
+                   scorers: model.scorers(for: match),
+                   scorersUnavailable: model.scorersUnavailable(for: match),
+                   favouriteID: model.favouriteID,
+                   isHovered: isHovered,
+                   isExpanded: isExpanded,
+                   isFocused: focusedMatch.wrappedValue == match.id,
+                   isStale: model.isStale(match),
+                   punch: model.punch(for: match)) { team, size in
+            RemoteCrest(team: team, size: size)
         }
-        .padding(.horizontal, 16)
+        .focusable(interactions: .activate)
+        .focused(focusedMatch, equals: match.id)
+        .focusEffectDisabled()
+        .onHover { isHovered = $0 }
+        .onTapGesture {
+            focusedMatch.wrappedValue = match.id
+            toggle()
+        }
+        .onKeyPress(.return) { toggle(); return .handled }
+        .onKeyPress(.space) { toggle(); return .handled }
+        .contextMenu { MatchMenu(model: model, match: match) }
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint(isExpanded ? "Hides match details" : "Shows match details")
+        .accessibilityAction { toggle() }
+    }
+
+    private func toggle() {
+        if isExpanded {
+            expanded.remove(match.id)
+        } else {
+            expanded.insert(match.id)
+            Task { await model.loadScorers(for: match) }
+        }
+    }
+}
+
+/// Right-click: copy the score, make either side your club, find the ground.
+private struct MatchMenu: View {
+    let model: MatchweekModel
+    let match: Match
+
+    var body: some View {
+        Button("Copy Score") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(match.tickerText, forType: .string)
+        }
+        Menu("Set as Your Club") {
+            Button(match.homeTeam.name) { model.setFavourite(match.homeTeam) }
+            Button(match.awayTeam.name) { model.setFavourite(match.awayTeam) }
+        }
+        if let ground = match.ground,
+           let query = ground.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+           let url = URL(string: "maps://?q=\(query)") {
+            Button("Show Ground in Maps") { NSWorkspace.shared.open(url) }
+        }
+    }
+}
+
+// MARK: - States
+
+/// Rows the same size as real ones, breathing on opacity while the first fetch runs.
+private struct LoadingSkeleton: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var dim = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Matchweek")
+                .typeface(Typeface.title(26))
+                .foregroundStyle(Palette.ink)
+                .padding(.top, 10)
+                .padding(.bottom, 43)
+            RoundedRectangle(cornerRadius: 4)
+                .fill(Palette.ink.opacity(0.06))
+                .frame(width: 150, height: 12)
+                .padding(.bottom, 12)
+            VStack(spacing: 0) {
+                ForEach(0..<5, id: \.self) { index in
+                    if index > 0 { GroupSeparator() }
+                    HStack(spacing: 14) {
+                        RoundedRectangle(cornerRadius: 4).fill(Palette.ink.opacity(0.05)).frame(height: 9)
+                        RoundedRectangle(cornerRadius: 6).fill(Palette.scorebug.opacity(0.45)).frame(width: 64, height: 28)
+                        RoundedRectangle(cornerRadius: 4).fill(Palette.ink.opacity(0.05)).frame(height: 9)
+                    }
+                    .padding(.horizontal, 24)
+                    .frame(height: 67)
+                }
+            }
+            .groupSurface()
+            .opacity(dim ? 0.45 : 0.7)
+        }
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true)) { dim = true }
+        }
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Loading fixtures")
     }
 }
 
-private struct LoadFailedView: View {
-    let message: String
+private struct LoadFailed: View {
     let retry: () -> Void
 
     var body: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "wifi.exclamationmark")
-                .font(.system(size: 28, weight: .semibold))
+        StateMessage(symbol: "wifi.exclamationmark",
+                     title: "Scores didn't load",
+                     message: "Premier League can't reach the scores feed. Check your connection. It tries again every 30 seconds.",
+                     action: StateAction(title: "Try Again", perform: retry))
+            .padding(.top, 96)
+    }
+}
+
+private struct EmptyWeek: View {
+    let model: MatchweekModel
+    let week: Matchweek
+
+    var body: some View {
+        StateMessage(symbol: "soccerball",
+                     title: "No fixtures yet",
+                     message: "Matchweek \(week.number) dates come out closer to the time, usually after TV picks are made.",
+                     action: backToThisWeek)
+            .padding(.top, 60)
+    }
+
+    private var backToThisWeek: StateAction? {
+        guard model.isBrowsing else { return nil }
+        let model = self.model
+        return StateAction(title: "Back to This Week") { Task { await model.showCurrentWeek() } }
+    }
+}
+
+private struct StateAction {
+    let title: String
+    let perform: () -> Void
+}
+
+private struct StateMessage: View {
+    let symbol: String
+    let title: String
+    let message: String
+    let action: StateAction?
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Image(systemName: symbol)
+                .font(.system(size: 30, weight: .regular))
                 .foregroundStyle(Palette.inkTertiary)
-            Text("Fixtures didn't load")
-                .font(Typeface.display(20))
+                .padding(.bottom, 6)
+            Text(title)
+                .typeface(Typeface.title(17))
                 .foregroundStyle(Palette.ink)
             Text(message)
-                .font(.system(size: 12))
+                .typeface(Typeface.meta(12.5))
                 .foregroundStyle(Palette.inkSecondary)
                 .multilineTextAlignment(.center)
+                .lineSpacing(2)
                 .frame(maxWidth: 280)
-            Button("Try again", action: retry)
-                .buttonStyle(PressableButtonStyle())
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Palette.scorebugInk)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 7)
-                .background(Palette.scorebug, in: Capsule())
-                .padding(.top, 4)
+            if let action {
+                Button(action.title, action: action.perform)
+                    .buttonStyle(.bordered)
+                    .padding(.top, 10)
+            }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(.bottom, 40)
+        .frame(maxWidth: .infinity)
     }
 }

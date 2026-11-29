@@ -108,6 +108,10 @@ struct GoalEvent: Hashable {
     let id = UUID()
     let side: GoalSide
     var scorer: ScorerLine? = nil
+    /// The score before this goal. The plate keeps showing it under the banner, so the
+    /// new score lands (and the plate punches) as the banner clears.
+    var homeBefore: Int? = nil
+    var awayBefore: Int? = nil
 }
 
 struct Matchweek: Hashable {
@@ -167,10 +171,12 @@ struct ScorerLine: Hashable {
     let name: String?
     let fullName: String?
     let minute: String
+    /// Plain minute for placing the goal on a 90-minute rail (stoppage time clamps to 45/90).
+    let minuteValue: Int
     let isOwnGoal: Bool
     let isPenalty: Bool
 
-    /// "Szoboszlai 5'", "Mykolenko 25' (OG)", or just "25'" if the name isn't known yet.
+    /// "Szoboszlai 5′", "Mykolenko 25′ (OG)", or just "25′" if the name isn't known yet.
     var text: String {
         let note = isOwnGoal ? " (OG)" : isPenalty ? " (pen)" : ""
         return [name, minute].compactMap { $0 }.joined(separator: " ") + note
@@ -202,6 +208,7 @@ struct MatchScorers: Hashable {
                 return ScorerLine(name: player?.displayName,
                                   fullName: player?.fullName,
                                   minute: LiveClock.format(minute: minute, period: goal.period),
+                                  minuteValue: goal.period == "FirstHalf" ? min(minute, 45) : min(minute, 90),
                                   isOwnGoal: type.hasPrefix("own"),
                                   isPenalty: type.contains("pen"))
             }

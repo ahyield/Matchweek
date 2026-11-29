@@ -53,7 +53,7 @@ struct PremierLeagueAPI {
             return w
         }
 
-        let defaults = UserDefaults.standard
+        let defaults = AppGroup.defaults
         let remembered = defaults.integer(forKey: Self.lastWeekKey)
         var result: Int?
 
