@@ -233,9 +233,9 @@ final class MatchweekModel {
         current = week
         anchorClocks(for: week)
         if browsed?.number == week.number { browsed = nil }
-        // A running app's reloads don't count against the widget's refresh budget,
-        // so push every change in the current week straight to it.
-        if week != previous {
+        // Reloads from a background app count against the widget's budget, and the widget
+        // ticks its own minute, so only push real changes: scores, status, red cards.
+        if week.widgetSignature != previous?.widgetSignature {
             WidgetCenter.shared.reloadAllTimelines()
         }
 

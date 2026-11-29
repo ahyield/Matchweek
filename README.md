@@ -29,7 +29,7 @@ Built with SwiftUI and WidgetKit. No accounts, no API keys, no third-party code.
 
 **Notifications.** Score in the title, scorer in the body ("Goal, Szoboszlai 5′. Liverpool lead."). Kick-off, half-time and full-time alerts for your club. Each match is its own thread.
 
-**Menu bar.** One line of text: a fresh goal first, then your club, then whichever game is live. Click it for the whole week. It keeps running after the window closes.
+**Menu bar.** One line of text: a fresh goal first, then your club, then whichever game is live. Click it for the whole week in date order, with today's games at the bottom on a soft highlight. It keeps running after the window closes.
 
 **Widgets.** Small, medium and large, in the same visual language. Tapping a match opens it in the app.
 
@@ -111,7 +111,7 @@ The feed's clock lags the real match by a minute or two and only moves when a fr
 
 ### Widget
 
-WidgetKit limits how often widgets refresh themselves, so on its own the widget updates every two minutes during live games and hourly otherwise. While the app is running, every change it sees is pushed to the widget straight away; those reloads don't count against the widget's budget. The widget reads your club and the last known matchweek from the shared app group. It always follows your Mac's appearance, because macOS draws widgets itself.
+WidgetKit limits how often a widget reloads, so the widget doesn't spend reloads on the clock. Each reload lays out the next 20 minutes as timeline entries, one per minute, timed to the half's real kick-off, so the minute ticks over on time between reloads. Scores reload every 5 minutes during live games, every 2 minutes while a kickoff is due, and hourly otherwise. While the app is running it also reloads the widget the moment something real changes (a goal, a kick-off, half-time, full time or a red card), but never just for a ticking minute, so the budget lasts the whole match. Tapping a match opens it in the app with its details showing. The widget reads your club and the last known matchweek from the shared app group. It always follows your Mac's appearance, because macOS draws widgets itself.
 
 ## Project structure
 

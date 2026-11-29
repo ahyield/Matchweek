@@ -127,6 +127,16 @@ extension Match {
 extension Matchweek {
     var liveCount: Int { matches.filter { $0.status.isLive }.count }
 
+    /// What the widget shows apart from the minute: week, status, scores and red cards.
+    /// The widget runs its own clock, so a changed minute alone isn't worth a reload.
+    var widgetSignature: [String] {
+        ["\(number)"] + matches.map { match in
+            [match.id, match.period,
+             "\(match.homeTeam.score ?? -1)-\(match.awayTeam.score ?? -1)",
+             "\(match.homeTeam.redCards ?? 0)-\(match.awayTeam.redCards ?? 0)"].joined(separator: "|")
+        }
+    }
+
     /// "28–30 November", or "29 November – 2 December" across a month boundary.
     var dateRange: String? {
         guard let first = matches.first?.kickoff, let last = matches.last?.kickoff else { return nil }

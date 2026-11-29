@@ -22,10 +22,12 @@ struct MenuBarPanel: View {
     @Environment(\.openWindow) private var openWindow
 
     private struct Section: Identifiable {
-        let title: String?
+        let day: Date
+        let title: String
         let matches: [Match]
         var overflow = 0
-        var id: String { title ?? "live" }
+        var isToday = false
+        var id: Date { day }
     }
 
     var body: some View {
@@ -54,32 +56,43 @@ struct MenuBarPanel: View {
                     .frame(maxWidth: .infinity, minHeight: 80)
             } else {
                 ForEach(sections) { section in
-                    if let title = section.title {
-                        Text(title)
-                            .typeface(Typeface.meta(11.5))
-                            .foregroundStyle(Palette.inkTertiary)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(section.title)
+                            .typeface(Typeface.meta(11.5, weight: section.isToday ? .medium : .regular))
+                            .foregroundStyle(section.isToday ? Palette.ink : Palette.inkTertiary)
                             .padding(.horizontal, 6)
                             .padding(.top, 12)
                             .padding(.bottom, 6)
-                    }
-                    VStack(spacing: 0) {
-                        ForEach(Array(section.matches.enumerated()), id: \.element.id) { index, match in
-                            if index > 0 { GroupSeparator(leading: 18, trailing: 16) }
-                            FixtureRow(match: match, style: .compact, clock: model.clock(for: match),
-                                       favouriteID: model.favouriteID, isStale: model.isStale(match)) { team, size in
-                                RemoteCrest(team: team, size: size)
+                        VStack(spacing: 0) {
+                            ForEach(Array(section.matches.enumerated()), id: \.element.id) { index, match in
+                                if index > 0 { GroupSeparator(leading: 18, trailing: 16) }
+                                FixtureRow(match: match, style: .compact, clock: model.clock(for: match),
+                                           favouriteID: model.favouriteID, isStale: model.isStale(match)) { team, size in
+                                    RemoteCrest(team: team, size: size)
+                                }
+                                .frame(height: 30)
                             }
-                            .frame(height: 30)
+                        }
+                        .groupSurface(radius: 9)
+                        if section.overflow > 0 {
+                            Text("and \(section.overflow) more")
+                                .typeface(Typeface.meta(11.5))
+                                .foregroundStyle(Palette.inkTertiary)
+                                .padding(.horizontal, 6)
+                                .padding(.top, 6)
                         }
                     }
-                    .groupSurface(radius: 9)
-                    if section.overflow > 0 {
-                        Text("and \(section.overflow) more")
-                            .typeface(Typeface.meta(11.5))
-                            .foregroundStyle(Palette.inkTertiary)
-                            .padding(.horizontal, 6)
-                            .padding(.top, 6)
+                    .background {
+                        // The same soft wash the window puts behind today.
+                        if section.isToday {
+                            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                .fill(Palette.ink.opacity(0.045))
+                                .padding(.horizontal, -6)
+                                .padding(.top, 4)
+                                .padding(.bottom, -6)
+                        }
                     }
+                    .padding(.bottom, section.isToday ? 6 : 0)
                 }
             }
 
@@ -146,29 +159,23 @@ struct MenuBarPanel: View {
         menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
     }
 
-    /// Live, Later today, each future day by name, then finished days (most recent first,
-    /// three rows each plus "and N more").
+    /// The week top down, in date order: earlier days (three rows each plus "and N more"),
+    /// then all of today's games under a soft highlight, then any days still to come.
     private var sections: [Section] {
         guard let week = model.current else { return [] }
         let cal = Calendar.current
-        var result: [Section] = []
-        let live = week.matches.filter { $0.status.isLive }
-        if !live.isEmpty { result.append(Section(title: nil, matches: live)) }
-        let laterToday = week.matches.filter { $0.status == .upcoming && cal.isDateInToday($0.kickoff) }
-        if !laterToday.isEmpty { result.append(Section(title: "Later today", matches: laterToday)) }
         let today = cal.startOfDay(for: .now)
-        for day in week.days where day.day > today {
-            let upcoming = day.matches.filter { !$0.status.isLive }
-            if !upcoming.isEmpty { result.append(Section(title: day.day.weekdayTitle, matches: upcoming)) }
+        return week.days.map { day in
+            if cal.isDateInToday(day.day) {
+                return Section(day: day.day, title: "Today", matches: day.matches, isToday: true)
+            }
+            if day.day < today {
+                return Section(day: day.day, title: "\(day.day.weekdayTitle) results",
+                               matches: Array(day.matches.prefix(3)),
+                               overflow: max(day.matches.count - 3, 0))
+            }
+            return Section(day: day.day, title: day.day.weekdayTitle, matches: day.matches)
         }
-        for day in week.days.reversed() where day.day <= today {
-            let done = day.matches.filter { $0.status == .finished || $0.isPostponed }
-            guard !done.isEmpty else { continue }
-            let title = cal.isDateInToday(day.day) ? "Today" : day.day.weekdayTitle
-            result.append(Section(title: "\(title) results", matches: Array(done.prefix(3)),
-                                  overflow: max(done.count - 3, 0)))
-        }
-        return result
     }
 }
 

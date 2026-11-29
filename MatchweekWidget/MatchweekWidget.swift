@@ -28,30 +28,71 @@ struct Entry: TimelineEntry {
     let badges: [String: NSImage]
     let favouriteID: String?
     let scorers: [String: MatchScorers]
+    /// Each live game's minute at `date`, pinned so the entry shows exactly that minute.
+    var clocks: [String: LiveClock] = [:]
 }
 
 struct Provider: TimelineProvider {
+    /// How far ahead live entries are laid out. WidgetKit shows them on schedule without
+    /// spending any of the widget's limited reloads.
+    private static let minutesAhead = 20
+
     func placeholder(in context: Context) -> Entry {
         Entry(date: .now, week: nil, badges: [:], favouriteID: nil, scorers: [:])
     }
 
     func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) {
-        Task { completion(await loadEntry()) }
+        Task {
+            let snapshot = await loadSnapshot()
+            completion(snapshot.entry(at: .now))
+        }
     }
 
+    /// One fetch per reload, then an entry for every minute boundary of the live games
+    /// for the next 20 minutes, so the minute ticks on time between reloads.
     func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
         Task {
-            let entry = await loadEntry()
-            completion(Timeline(entries: [entry], policy: .after(nextReload(for: entry.week))))
+            let snapshot = await loadSnapshot()
+            let now = Date.now
+            var dates = [now]
+            if !snapshot.clocks.isEmpty {
+                // Align to the real minute boundary of the first live game's clock.
+                let anchor = snapshot.clocks.values.map(\.since).min() ?? now
+                let elapsed = max(now.timeIntervalSince(anchor), 0)
+                var next = anchor.addingTimeInterval((floor(elapsed / 60) + 1) * 60)
+                for _ in 0..<Self.minutesAhead {
+                    dates.append(next)
+                    next = next.addingTimeInterval(60)
+                }
+            }
+            let entries = dates.map { snapshot.entry(at: $0) }
+            completion(Timeline(entries: entries, policy: .after(nextReload(for: snapshot.week, now: now))))
+        }
+    }
+
+    private struct Snapshot {
+        let week: Matchweek?
+        let badges: [String: NSImage]
+        let favouriteID: String?
+        let scorers: [String: MatchScorers]
+        /// Running clocks for live games (anchored to the half's kick-off when known).
+        let clocks: [String: LiveClock]
+
+        func entry(at date: Date) -> Entry {
+            let pinned = clocks.mapValues { clock in
+                LiveClock(minute: clock.minute(at: date), since: date, period: clock.period, maxDrift: 0)
+            }
+            return Entry(date: date, week: week, badges: badges, favouriteID: favouriteID,
+                         scorers: scorers, clocks: pinned)
         }
     }
 
     /// The app group remembers the current week, so this is usually one or two requests.
-    private func loadEntry() async -> Entry {
+    private func loadSnapshot() async -> Snapshot {
         let favourite = AppGroup.defaults.string(forKey: SettingsKey.favouriteTeamID)
         let api = PremierLeagueAPI()
         guard let week = try? await api.currentMatchweek() else {
-            return Entry(date: .now, week: nil, badges: [:], favouriteID: favourite, scorers: [:])
+            return Snapshot(week: nil, badges: [:], favouriteID: favourite, scorers: [:], clocks: [:])
         }
         // The small widget's caption names the last scorer of its featured live game.
         var scorers: [String: MatchScorers] = [:]
@@ -60,19 +101,41 @@ struct Provider: TimelineProvider {
             let roster = (try? await api.roster(matchId: featured.id)) ?? [:]
             scorers[featured.id] = MatchScorers(events: events, roster: roster)
         }
-        return Entry(date: .now, week: week, badges: await Self.badges(for: week),
-                     favouriteID: favourite, scorers: scorers)
+        return Snapshot(week: week, badges: await Self.badges(for: week), favouriteID: favourite,
+                        scorers: scorers, clocks: await Self.clocks(for: week, api: api))
     }
 
-    /// Every 2 minutes while games are live (or just past kickoff), at the next kickoff
-    /// when one is near, hourly otherwise.
-    private func nextReload(for week: Matchweek?) -> Date {
+    /// A clock per game in play: from the half's real kick-off when the timeline has it,
+    /// otherwise from the feed's minute (run forward at most three minutes).
+    private static func clocks(for week: Matchweek, api: PremierLeagueAPI) async -> [String: LiveClock] {
+        let inPlay = week.matches.filter { if case .live = $0.status { true } else { false } }
         let now = Date.now
+        return await withTaskGroup(of: (String, LiveClock?).self) { group in
+            for match in inPlay {
+                group.addTask {
+                    if let start = try? await api.halfStart(matchId: match.id, period: match.period) {
+                        let clock = LiveClock.fromKickoff(start, period: match.period)
+                        if (match.minute ?? 0) <= clock.minute(at: now) + 2 { return (match.id, clock) }
+                    }
+                    return (match.id, match.minute.map { LiveClock(minute: $0, since: now, period: match.period) })
+                }
+            }
+            var result: [String: LiveClock] = [:]
+            for await (id, clock) in group { result[id] = clock }
+            return result
+        }
+    }
+
+    /// Fresh data every 5 minutes while games are live (the minute itself comes from the
+    /// laid-out entries), every 2 minutes just past a kickoff the feed hasn't started yet,
+    /// at the next kickoff when one is near, hourly otherwise.
+    private func nextReload(for week: Matchweek?, now: Date) -> Date {
         guard let week else { return now.addingTimeInterval(15 * 60) }
         let awaitingKickoff = week.matches.contains {
             $0.status == .upcoming && $0.kickoff <= now && now.timeIntervalSince($0.kickoff) < 3 * 3600
         }
-        if week.hasLiveMatch || awaitingKickoff { return now.addingTimeInterval(2 * 60) }
+        if awaitingKickoff { return now.addingTimeInterval(2 * 60) }
+        if week.hasLiveMatch { return now.addingTimeInterval(5 * 60) }
         let hour = now.addingTimeInterval(3600)
         if let next = week.matches.first(where: { $0.status == .upcoming && $0.kickoff > now })?.kickoff {
             return min(max(next, now.addingTimeInterval(60)), hour)
@@ -270,7 +333,8 @@ private struct WidgetRows: View {
             ForEach(Array(matches.enumerated()), id: \.element.id) { index, match in
                 if index > 0 { Palette.hairline.frame(height: 1) }
                 Link(destination: URL(string: "matchweek://match/\(match.id)")!) {
-                    FixtureRow(match: match, style: .compact, favouriteID: entry.favouriteID,
+                    FixtureRow(match: match, style: .compact, clock: entry.clocks[match.id],
+                               favouriteID: entry.favouriteID,
                                compactNameSize: 11.5, compactStatusWidth: 30) { team, size in
                         WidgetCrest(image: entry.badges[team.id], team: team, size: size)
                     }
@@ -325,7 +389,8 @@ private struct SmallMatchView: View {
         case .live, .halfTime:
             HStack(spacing: 5) {
                 LiveDot(mode: .still)
-                Text(match.status == .halfTime ? "HT" : match.statusText ?? "Live")
+                Text(match.status == .halfTime ? "HT"
+                     : entry.clocks[match.id].map { $0.label(at: entry.date) } ?? match.statusText ?? "Live")
             }
             .foregroundStyle(Palette.live)
         case .upcoming:

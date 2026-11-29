@@ -44,15 +44,11 @@ struct ContentView: View {
             }
             .onChange(of: model.weekNumber) { _, _ in
                 selectedDay = nil
-                scrollToFocusDay(proxy)
+                if model.pendingFocusMatchID != nil { revealPendingMatch(proxy) } else { scrollToFocusDay(proxy) }
             }
-            .onChange(of: model.pendingFocusMatchID) { _, id in
-                guard let id else { return }
-                expanded.insert(id)
-                focusedMatch = id
-                withAnimation(.spring(duration: 0.4, bounce: 0)) { proxy.scrollTo(id, anchor: .center) }
-                model.pendingFocusMatchID = nil
-            }
+            // A widget tap: the link can land before the week has loaded, so it waits.
+            .onChange(of: model.pendingFocusMatchID, initial: true) { _, _ in revealPendingMatch(proxy) }
+            .onChange(of: model.matchweek?.matches.map(\.id)) { _, _ in revealPendingMatch(proxy) }
             .background { dayShortcuts(proxy) }
         }
         .background(Palette.background.ignoresSafeArea())
@@ -208,6 +204,29 @@ struct ContentView: View {
 
     /// Opening the current week scrolls today (or the next matchday) into view; the day
     /// bar selects it through `selection(in:)`.
+    /// Opens the match a widget tap asked for: expands its day if it was folded away,
+    /// opens its details, and scrolls it into the middle of the window.
+    private func revealPendingMatch(_ proxy: ScrollViewProxy) {
+        guard let id = model.pendingFocusMatchID, let week = model.matchweek,
+              let day = week.days.first(where: { $0.matches.contains { $0.id == id } }),
+              let match = day.matches.first(where: { $0.id == id }) else { return }
+        model.pendingFocusMatchID = nil
+        if model.isCollapsible(day, in: week), !model.isExpanded(day: day.day, in: week) {
+            model.toggleDay(day.day, in: week)
+        }
+        expanded.insert(id)
+        focusedMatch = id
+        Task { await model.loadScorers(for: match) }
+        // The day first, so its lazy rows exist, then the match itself.
+        jump(to: day.day, proxy: proxy)
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            withAnimation(reduceMotion ? nil : .spring(duration: 0.4, bounce: 0)) {
+                proxy.scrollTo(id, anchor: .center)
+            }
+        }
+    }
+
     private func scrollToFocusDay(_ proxy: ScrollViewProxy) {
         guard let week = model.matchweek, week.number == model.currentWeek,
               let focus = week.focusDay(), focus != week.days.first?.day else { return }
@@ -440,6 +459,7 @@ private struct DayGroup: View {
             header
             if let spotlight {
                 SpotlightCard(model: model, match: spotlight)
+                    .id(spotlight.id)
                     .contextMenu { MatchMenu(model: model, match: spotlight) }
                     .padding(.bottom, 8)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.98)))
