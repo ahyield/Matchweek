@@ -22,7 +22,9 @@ struct ContentView: View {
     @State private var showWeekPicker = false
     @State private var showClubPicker = false
     @State private var expanded: Set<String> = []
-    @FocusState private var focusedMatch: String?
+    /// The row ↑↓ move between. A plain selection rather than SwiftUI focus, because rows
+    /// can't take focus on macOS unless the system-wide Keyboard Navigation setting is on.
+    @State private var selectedMatch: String?
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -44,6 +46,7 @@ struct ContentView: View {
             }
             .onChange(of: model.weekNumber) { _, _ in
                 selectedDay = nil
+                selectedMatch = nil
                 if model.pendingFocusMatchID != nil { revealPendingMatch(proxy) } else { scrollToFocusDay(proxy) }
             }
             // A widget tap: the link can land before the week has loaded, so it waits.
@@ -56,10 +59,6 @@ struct ContentView: View {
         .toolbar { toolbar }
         .toolbarBackgroundVisibility(titleInToolbar ? .visible : .hidden, for: .windowToolbar)
         .navigationTitle("")
-        .onCopyCommand {
-            guard let id = focusedMatch, let match = model.matchweek?.matches.first(where: { $0.id == id }) else { return [] }
-            return [NSItemProvider(object: match.tickerText as NSString)]
-        }
         .sheet(isPresented: $showClubPicker) {
             ClubPicker(model: model) { showClubPicker = false }
         }
@@ -89,7 +88,7 @@ struct ContentView: View {
                     }
                     ForEach(week.days, id: \.day) { day in
                         DayGroup(model: model, week: week, day: day,
-                                 expanded: $expanded, focusedMatch: $focusedMatch)
+                                 expanded: $expanded, selectedMatch: $selectedMatch)
                             .overlay(alignment: .top) {
                                 // A marker one bar-height above the day, so a jump lands the
                                 // day just under the pinned bar instead of behind it.
@@ -128,8 +127,6 @@ struct ContentView: View {
             .id(week.number)
             .transition(weekTransition)
             .animation(.easeOut(duration: 0.18), value: week.number)
-            .onKeyPress(.upArrow) { moveFocus(-1, in: week, proxy: proxy) }
-            .onKeyPress(.downArrow) { moveFocus(1, in: week, proxy: proxy) }
         } else if model.error != nil {
             LoadFailed { Task { await model.loadCurrent() } }
         } else {
@@ -215,7 +212,7 @@ struct ContentView: View {
             model.toggleDay(day.day, in: week)
         }
         expanded.insert(id)
-        focusedMatch = id
+        selectedMatch = id
         Task { await model.loadScorers(for: match) }
         // The day first, so its lazy rows exist, then the match itself.
         jump(to: day.day, proxy: proxy)
@@ -246,28 +243,62 @@ struct ContentView: View {
                 }
                 .keyboardShortcut(KeyEquivalent(Character(String(n))), modifiers: .command)
             }
+            Button("Previous Game") { moveSelection(-1, proxy: proxy) }
+                .keyboardShortcut(.upArrow, modifiers: [])
+            Button("Next Game") { moveSelection(1, proxy: proxy) }
+                .keyboardShortcut(.downArrow, modifiers: [])
+            // Only live with a selection, so the keys behave normally otherwise.
+            Group {
+                Button("Open Game") { toggleSelected() }
+                    .keyboardShortcut(.return, modifiers: [])
+                Button("Open Game") { toggleSelected() }
+                    .keyboardShortcut(.space, modifiers: [])
+                Button("Clear Selection") { selectedMatch = nil }
+                    .keyboardShortcut(.escape, modifiers: [])
+                Button("Copy Score") { copySelected() }
+                    .keyboardShortcut("c", modifiers: .command)
+            }
+            .disabled(selectedMatch == nil)
         }
         .opacity(0)
         .frame(width: 0, height: 0)
         .accessibilityHidden(true)
     }
 
-    /// Order the rows appear in, for ↑↓. Collapsed days are skipped.
-    private func focusOrder(in week: Matchweek) -> [String] {
-        week.days.flatMap { day -> [String] in
+    /// Order the rows appear in, for ↑↓. Collapsed days and the spotlight (which always
+    /// shows its details) are skipped.
+    private func selectionOrder(in week: Matchweek) -> [String] {
+        let spotlight = model.spotlight(in: week)?.id
+        return week.days.flatMap { day -> [String] in
             let collapsed = model.isCollapsible(day, in: week) && !model.isExpanded(day: day.day, in: week)
-            return collapsed ? [] : day.matches.map(\.id)
+            return collapsed ? [] : day.matches.map(\.id).filter { $0 != spotlight }
         }
     }
 
-    private func moveFocus(_ delta: Int, in week: Matchweek, proxy: ScrollViewProxy) -> KeyPress.Result {
-        let order = focusOrder(in: week)
-        guard !order.isEmpty else { return .ignored }
-        let index = focusedMatch.flatMap { order.firstIndex(of: $0) } ?? (delta > 0 ? -1 : order.count)
+    private func moveSelection(_ delta: Int, proxy: ScrollViewProxy) {
+        guard let week = model.matchweek else { return }
+        let order = selectionOrder(in: week)
+        guard !order.isEmpty else { return }
+        let index = selectedMatch.flatMap { order.firstIndex(of: $0) } ?? (delta > 0 ? -1 : order.count)
         let next = order[min(max(index + delta, 0), order.count - 1)]
-        focusedMatch = next
-        withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(next) }
-        return .handled
+        selectedMatch = next
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { proxy.scrollTo(next) }
+    }
+
+    private func copySelected() {
+        guard let id = selectedMatch, let match = model.matchweek?.matches.first(where: { $0.id == id }) else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(match.tickerText, forType: .string)
+    }
+
+    private func toggleSelected() {
+        guard let id = selectedMatch, let match = model.matchweek?.matches.first(where: { $0.id == id }) else { return }
+        if expanded.contains(id) {
+            expanded.remove(id)
+        } else {
+            expanded.insert(id)
+            Task { await model.loadScorers(for: match) }
+        }
     }
 
     // MARK: Toolbar
@@ -440,7 +471,7 @@ private struct DayGroup: View {
     let week: Matchweek
     let day: (day: Date, matches: [Match])
     @Binding var expanded: Set<String>
-    var focusedMatch: FocusState<String?>.Binding
+    @Binding var selectedMatch: String?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -478,7 +509,7 @@ private struct DayGroup: View {
                             .frame(height: 34)
                             .contextMenu { MatchMenu(model: model, match: match) }
                         } else {
-                            InteractiveRow(model: model, match: match, expanded: $expanded, focusedMatch: focusedMatch)
+                            InteractiveRow(model: model, match: match, expanded: $expanded, selectedMatch: $selectedMatch)
                                 .id(match.id)
                         }
                     }
@@ -530,12 +561,12 @@ private struct DayGroup: View {
     }
 }
 
-/// Hover widens the kit edges; click, Return or Space expands; ↑↓ move focus.
+/// Hover widens the kit edges; click selects and expands. ↑↓, Return and Space live on the window.
 private struct InteractiveRow: View {
     let model: MatchweekModel
     let match: Match
     @Binding var expanded: Set<String>
-    var focusedMatch: FocusState<String?>.Binding
+    @Binding var selectedMatch: String?
 
     @State private var isHovered = false
 
@@ -550,21 +581,16 @@ private struct InteractiveRow: View {
                    favouriteID: model.favouriteID,
                    isHovered: isHovered,
                    isExpanded: isExpanded,
-                   isFocused: focusedMatch.wrappedValue == match.id,
+                   isFocused: selectedMatch == match.id,
                    isStale: model.isStale(match),
                    punch: model.punch(for: match)) { team, size in
             RemoteCrest(team: team, size: size)
         }
-        .focusable(interactions: .activate)
-        .focused(focusedMatch, equals: match.id)
-        .focusEffectDisabled()
         .onHover { isHovered = $0 }
         .onTapGesture {
-            focusedMatch.wrappedValue = match.id
+            selectedMatch = match.id
             toggle()
         }
-        .onKeyPress(.return) { toggle(); return .handled }
-        .onKeyPress(.space) { toggle(); return .handled }
         .contextMenu { MatchMenu(model: model, match: match) }
         .accessibilityAddTraits(.isButton)
         .accessibilityHint(isExpanded ? "Hides match details" : "Shows match details")

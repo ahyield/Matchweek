@@ -68,6 +68,7 @@ It builds a universal Release version, replaces the installed copy and relaunche
 | ⌘1 … ⌘7 | Jump to a day |
 | ↑ / ↓ | Move between games |
 | Return or Space | Open or close a game's details |
+| Esc | Clear the selected game |
 | ⌘C | Copy the selected score |
 | ⌘, | Settings |
 | ⌘O | Open the window (from the menu bar) |
