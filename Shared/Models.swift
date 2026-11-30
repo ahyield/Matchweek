@@ -11,10 +11,6 @@ struct Team: Decodable, Hashable {
     let score: Int?
     let halfTimeScore: Int?
     let redCards: Int?
-
-    var badgeURL: URL {
-        URL(string: "https://resources.premierleague.com/premierleague25/badges/\(id).png")!
-    }
 }
 
 enum MatchStatus: Hashable {

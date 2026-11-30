@@ -1,4 +1,3 @@
-import ImageIO
 import SwiftUI
 import WidgetKit
 
@@ -25,7 +24,6 @@ struct FixturesWidget: Widget {
 struct Entry: TimelineEntry {
     let date: Date
     let week: Matchweek?
-    let badges: [String: NSImage]
     let favouriteID: String?
     let scorers: [String: MatchScorers]
     /// Each live game's minute at `date`, pinned so the entry shows exactly that minute.
@@ -38,7 +36,7 @@ struct Provider: TimelineProvider {
     private static let minutesAhead = 20
 
     func placeholder(in context: Context) -> Entry {
-        Entry(date: .now, week: nil, badges: [:], favouriteID: nil, scorers: [:])
+        Entry(date: .now, week: nil, favouriteID: nil, scorers: [:])
     }
 
     func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) {
@@ -72,7 +70,6 @@ struct Provider: TimelineProvider {
 
     private struct Snapshot {
         let week: Matchweek?
-        let badges: [String: NSImage]
         let favouriteID: String?
         let scorers: [String: MatchScorers]
         /// Running clocks for live games (anchored to the half's kick-off when known).
@@ -82,7 +79,7 @@ struct Provider: TimelineProvider {
             let pinned = clocks.mapValues { clock in
                 LiveClock(minute: clock.minute(at: date), since: date, period: clock.period, maxDrift: 0)
             }
-            return Entry(date: date, week: week, badges: badges, favouriteID: favouriteID,
+            return Entry(date: date, week: week, favouriteID: favouriteID,
                          scorers: scorers, clocks: pinned)
         }
     }
@@ -92,7 +89,7 @@ struct Provider: TimelineProvider {
         let favourite = AppGroup.defaults.string(forKey: SettingsKey.favouriteTeamID)
         let api = PremierLeagueAPI()
         guard let week = try? await api.currentMatchweek() else {
-            return Snapshot(week: nil, badges: [:], favouriteID: favourite, scorers: [:], clocks: [:])
+            return Snapshot(week: nil, favouriteID: favourite, scorers: [:], clocks: [:])
         }
         // The small widget's caption names the last scorer of its featured live game.
         var scorers: [String: MatchScorers] = [:]
@@ -101,7 +98,7 @@ struct Provider: TimelineProvider {
             let roster = (try? await api.roster(matchId: featured.id)) ?? [:]
             scorers[featured.id] = MatchScorers(events: events, roster: roster)
         }
-        return Snapshot(week: week, badges: await Self.badges(for: week), favouriteID: favourite,
+        return Snapshot(week: week, favouriteID: favourite,
                         scorers: scorers, clocks: await Self.clocks(for: week, api: api))
     }
 
@@ -141,34 +138,6 @@ struct Provider: TimelineProvider {
             return min(max(next, now.addingTimeInterval(60)), hour)
         }
         return hour
-    }
-
-    private static func badges(for week: Matchweek) async -> [String: NSImage] {
-        let teams = Set(week.matches.flatMap { [$0.homeTeam, $0.awayTeam] })
-        return await withTaskGroup(of: (String, NSImage?).self) { group in
-            for team in teams {
-                group.addTask {
-                    guard let (data, _) = try? await URLSession.shared.data(from: team.badgeURL) else {
-                        return (team.id, nil)
-                    }
-                    return (team.id, downsample(data, to: 64))
-                }
-            }
-            var result: [String: NSImage] = [:]
-            for await (id, image) in group { result[id] = image }
-            return result
-        }
-    }
-
-    /// Badges are 300px; widgets have a tight memory budget, so shrink them.
-    private static func downsample(_ data: Data, to size: Int) -> NSImage? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceThumbnailMaxPixelSize: size,
-        ]
-        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
     }
 }
 
@@ -233,32 +202,10 @@ struct MatchweekWidgetView: View {
         }
     }
 
-    @ViewBuilder
+    /// Glass on the desktop: the material lets the wallpaper through, and the rows sit
+    /// straight on it with no solid group behind them.
     private var background: some View {
-        if family == .systemSmall, let week = entry.week,
-           let match = WidgetSelection.featured(in: week, favouriteID: entry.favouriteID, now: entry.date) {
-            ZStack {
-                Palette.surface
-                AccentableKitEdges(home: match.homeTeam.kit, away: match.awayTeam.kit, width: 4)
-            }
-        } else {
-            Palette.surface
-        }
-    }
-}
-
-/// Kit edges drop their colour in tinted / accented desktop mode.
-private struct AccentableKitEdges: View {
-    let home: Kit
-    let away: Kit
-    var width: CGFloat = 4
-    var homeOnly = false
-    @Environment(\.widgetRenderingMode) private var renderingMode
-
-    var body: some View {
-        KitEdges(home: home, away: away, width: width, stripeWidth: width <= 3 ? 1.5 : 2, homeOnly: homeOnly)
-            .grayscale(renderingMode == .fullColor ? 0 : 1)
-            .opacity(renderingMode == .fullColor ? 1 : 0.5)
+        Rectangle().fill(.regularMaterial)
     }
 }
 
@@ -335,9 +282,7 @@ private struct WidgetRows: View {
                 Link(destination: URL(string: "matchweek://match/\(match.id)")!) {
                     FixtureRow(match: match, style: .compact, clock: entry.clocks[match.id],
                                favouriteID: entry.favouriteID,
-                               compactNameSize: 11.5, compactStatusWidth: 30) { team, size in
-                        WidgetCrest(image: entry.badges[team.id], team: team, size: size)
-                    }
+                               compactNameSize: 11.5, compactStatusWidth: 30)
                     .padding(.leading, -6)
                     .padding(.trailing, -14)
                     .frame(height: height)
@@ -347,7 +292,7 @@ private struct WidgetRows: View {
     }
 }
 
-/// Small: one match. Crest and code either side of the plate, a caption underneath.
+/// Small: one match. Code either side of the plate, a caption underneath.
 private struct SmallMatchView: View {
     let week: Int
     let match: Match
@@ -420,7 +365,6 @@ private struct SmallMatchView: View {
 
     private func club(_ team: Team) -> some View {
         VStack(spacing: 7) {
-            WidgetCrest(image: entry.badges[team.id], team: team, size: 22)
             Text(team.code)
                 .typeface(Typeface.meta(11.5, weight: .medium))
                 .foregroundStyle(match.loser?.id == team.id ? Palette.inkTertiary : Palette.ink)
@@ -448,25 +392,5 @@ private struct WidgetMessage: View {
                     .foregroundStyle(Palette.inkTertiary)
             }
         }
-    }
-}
-
-private struct WidgetCrest: View {
-    let image: NSImage?
-    let team: Team
-    let size: CGFloat
-
-    var body: some View {
-        Group {
-            if let image {
-                Image(nsImage: image)
-                    .resizable()
-                    .widgetAccentedRenderingMode(.fullColor)
-                    .scaledToFit()
-            } else {
-                KitDisc(kit: team.kit, size: size * 0.86)
-            }
-        }
-        .frame(width: size, height: size)
     }
 }

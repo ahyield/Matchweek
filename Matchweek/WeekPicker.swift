@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Toolbar popover: the season as an 8 × 5 grid. The current week sits on the plate
+/// Toolbar popover (glass on macOS 26): the season as an 8 × 5 grid of pills. The current week sits on the plate
 /// (with the live line when something is on); the week being viewed gets a ring.
 struct WeekPicker: View {
     let model: MatchweekModel
@@ -14,8 +14,8 @@ struct WeekPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Season \(PremierLeagueAPI.season)/\(String(PremierLeagueAPI.season + 1).suffix(2))")
-                .typeface(Typeface.meta(12, weight: .semibold))
-                .foregroundStyle(Palette.inkSecondary)
+                .typeface(Typeface.meta(12))
+                .foregroundStyle(Palette.inkTertiary)
                 .padding(.horizontal, 2)
 
             LazyVGrid(columns: columns, spacing: 3) {
@@ -57,7 +57,7 @@ struct WeekPicker: View {
                 .foregroundStyle(current ? Palette.plateInk : future ? Palette.inkTertiary : Palette.ink)
                 .frame(maxWidth: .infinity, minHeight: 28)
                 .background {
-                    let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    let shape = Capsule()
                     if current {
                         shape.fill(Palette.plate)
                             .overlay(alignment: .top) {
@@ -70,7 +70,7 @@ struct WeekPicker: View {
                 }
                 .overlay {
                     if viewing {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        Capsule()
                             .strokeBorder(current ? Palette.plateInk.opacity(0.5) : Palette.ink, lineWidth: 1.5)
                     }
                 }

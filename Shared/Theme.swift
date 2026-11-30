@@ -2,8 +2,9 @@ import AppKit
 import CoreText
 import SwiftUI
 
-// Matchweek design: clean, minimal, elegant. One typeface (Geist), one accent (live red),
-// one black plate. Apple owns the chrome; the scoreboard owns the canvas.
+// Matchweek design: Liquid Glass used the way Apple intends. Controls float as glass (toolbar,
+// day bar, popovers, widgets); content stays solid (grouped lists, the spotlight, the black
+// plate). One typeface (Geist), one muted red for live, greys for everything else.
 
 // MARK: - Palette
 
@@ -19,17 +20,19 @@ enum Palette {
     static let ink = Color(light: 0x111113, dark: 0xF4F4F2)
     static let inkSecondary = Color(light: 0x5E5E63, dark: 0xA1A1A6)
     /// Lifted in dark to #8E8E92 so it clears 4.5:1 on `surface` (spec §5).
-    static let inkTertiary = Color(light: 0x737378, dark: 0x8E8E92)
+    static let inkTertiary = Color(light: 0x737378, dark: 0x8E8E93)
     static let hairline = Color.dynamic(light: NSColor(hex: 0x111113, alpha: 0.07), dark: .white.withAlphaComponent(0.06),
                                         contrastLight: NSColor(hex: 0x111113, alpha: 0.14),
                                         contrastDark: .white.withAlphaComponent(0.14))
     static let hairlineStrong = Color.dynamic(light: NSColor(hex: 0x111113, alpha: 0.13), dark: .white.withAlphaComponent(0.13))
     static let segmentTrack = Color.dynamic(light: NSColor(hex: 0x111113, alpha: 0.05), dark: .white.withAlphaComponent(0.06))
     static let segmentSelected = Color(light: 0xFFFFFF, dark: 0x3A3A3D)
-    /// Only live play (including half-time) and red cards.
-    static let live = Color(light: 0xD70015, dark: 0xFF453A)
+    /// Only live play (including half-time) and red cards. Muted, not alarm red.
+    static let live = Color(light: 0xC2413A, dark: 0xE2605A)
     /// Only postponed, abandoned and offline.
-    static let warning = Color(light: 0xA85A00, dark: 0xFF9F0A)
+    static let warning = Color(light: 0x8F6A2E, dark: 0xC9A063)
+    /// The day bar's selected day: a brighter lens on the glass.
+    static let lens = Color.dynamic(light: .white.withAlphaComponent(0.85), dark: .white.withAlphaComponent(0.16))
     static let focus = Color.accentColor
 }
 
@@ -145,62 +148,26 @@ extension Team {
     ]
 }
 
-/// A thin, flat piece of kit: vertical stripes, or the solid body colour.
-struct KitFill: View {
-    let kit: Kit
-    var stripeWidth: CGFloat = 2
-
-    var body: some View {
-        switch kit.pattern {
-        case .stripes:
-            Canvas { context, size in
-                context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(kit.primary))
-                var x = stripeWidth
-                while x < size.width {
-                    context.fill(Path(CGRect(x: x, y: 0, width: stripeWidth, height: size.height)),
-                                 with: .color(kit.secondary))
-                    x += stripeWidth * 2
-                }
-            }
-        case .solid:
-            kit.primary
-                .overlay {
-                    if kit.isWhite { Rectangle().strokeBorder(Color.black.opacity(0.14), lineWidth: 1) }
-                }
-        }
-    }
+extension Kit {
+    /// The colour a club reads as: the body colour, or the trim on a white kit.
+    var dotColour: Color { isWhite ? secondary : primary }
 }
 
-/// Kit edges at a container's outer sides. `homeOnly` for compact rows.
-struct KitEdges: View {
-    let home: Kit
-    let away: Kit
-    var width: CGFloat = 4
-    var stripeWidth: CGFloat = 2
-    var homeOnly = false
+/// A club as a small muted dot in its kit colour. The only club colour in the app.
+struct ClubDot: View {
+    let team: Team
+    var size: CGFloat = 8
 
     var body: some View {
-        HStack(spacing: 0) {
-            KitFill(kit: home, stripeWidth: stripeWidth).frame(width: width)
-            Spacer(minLength: 0)
-            if !homeOnly {
-                KitFill(kit: away, stripeWidth: stripeWidth).frame(width: width)
-            }
-        }
-        .accessibilityHidden(true)
-    }
-}
-
-/// Crest stand-in while loading: a disc in the club's kit.
-struct KitDisc: View {
-    let kit: Kit
-    let size: CGFloat
-
-    var body: some View {
-        KitFill(kit: kit, stripeWidth: max(1.5, size / 8))
+        Circle()
+            .fill(team.kit.dotColour)
+            .saturation(0.45)
+            .brightness(0.02)
+            .opacity(0.9)
+            // An adaptive ring keeps near-black kits visible on graphite.
+            .overlay(Circle().strokeBorder(Palette.hairlineStrong, lineWidth: 0.5))
             .frame(width: size, height: size)
-            .clipShape(Circle())
-            .overlay(Circle().strokeBorder(Color.black.opacity(0.16), lineWidth: 0.5))
+            .accessibilityHidden(true)
     }
 }
 
@@ -245,6 +212,23 @@ struct GroupSeparator: View {
             .padding(.leading, leading)
             .padding(.trailing, trailing)
             .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Glass
+
+extension View {
+    /// Liquid Glass on macOS 26, the regular material before it. Only for controls that
+    /// float over content; never behind a score.
+    @ViewBuilder
+    func floatingGlass<S: Shape>(in shape: S) -> some View {
+        if #available(macOS 26.0, *) {
+            glassEffect(.regular, in: shape)
+        } else {
+            background(.regularMaterial, in: shape)
+                .overlay(shape.stroke(Palette.hairlineStrong, lineWidth: 0.5))
+                .shadow(color: .black.opacity(0.1), radius: 15, y: 10)
+        }
     }
 }
 

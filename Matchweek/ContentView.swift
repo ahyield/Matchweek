@@ -8,11 +8,11 @@ struct ContentView: View {
     @AppStorage(SettingsKey.hasSeenClubPicker, store: AppGroup.defaults) private var hasSeenClubPicker = false
 
     @State private var titleInToolbar = false
+    /// Content has scrolled under the toolbar, so the soft edge shows.
+    @State private var scrolled = false
     /// The day picked in the day bar. Only a click or arrow key changes it; scrolling
     /// leaves it alone. Opening the current week picks today (or the next matchday).
     @State private var selectedDay: Date?
-    /// The pinned bar's height, so a jump lands the day just under it.
-    @State private var barHeight: CGFloat = 42
     /// The day just jumped to, briefly highlighted so the jump is visible either way.
     @State private var flashDay: Date?
     /// Launch-time fit: the window grows (once) to show the whole matchweek.
@@ -33,13 +33,28 @@ struct ContentView: View {
                     .frame(maxWidth: 640)
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, 20)
-                    .padding(.bottom, 28)
+                    // Room for the floating day bar below the last game.
+                    .padding(.bottom, hasDayBar ? 84 : 28)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
                         contentHeight = height
                         fitWindowOnce()
                     }
             }
             .scrollContentBackground(.hidden)
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 12 } action: { _, past in
+                withAnimation(.easeOut(duration: 0.2)) { scrolled = past }
+            }
+            .overlay(alignment: .top) { ScrollEdgeFade().opacity(scrolled ? 1 : 0) }
+            .overlay(alignment: .bottom) {
+                if hasDayBar, let week = model.matchweek {
+                    DayStrip(week: week, selection: selection(in: week)) { day in
+                        jump(to: day, proxy: proxy)
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 18)
+                    .transition(.opacity)
+                }
+            }
             .coordinateSpace(.named(Self.scrollSpace))
             .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 46 } action: { _, past in
                 withAnimation(.easeOut(duration: 0.2)) { titleInToolbar = past }
@@ -55,9 +70,14 @@ struct ContentView: View {
             .background { dayShortcuts(proxy) }
         }
         .background(Palette.background.ignoresSafeArea())
-        .background(WindowAccessor { window = $0 })
+        .background(WindowAccessor { found in
+            window = found
+            // The soft scroll edge replaces the titlebar's hairline.
+            found.titlebarSeparatorStyle = .none
+        })
         .toolbar { toolbar }
-        .toolbarBackgroundVisibility(titleInToolbar ? .visible : .hidden, for: .windowToolbar)
+        // No toolbar strip: the controls float as glass and the list fades under them.
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .navigationTitle("")
         .sheet(isPresented: $showClubPicker) {
             ClubPicker(model: model) { showClubPicker = false }
@@ -76,7 +96,7 @@ struct ContentView: View {
     @ViewBuilder
     private func content(proxy: ScrollViewProxy) -> some View {
         if let week = model.matchweek {
-            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+            LazyVStack(alignment: .leading, spacing: 0) {
                 WeekHeader(model: model, week: week)
                     .id("header")
                 Section {
@@ -90,10 +110,10 @@ struct ContentView: View {
                         DayGroup(model: model, week: week, day: day,
                                  expanded: $expanded, selectedMatch: $selectedMatch)
                             .overlay(alignment: .top) {
-                                // A marker one bar-height above the day, so a jump lands the
-                                // day just under the pinned bar instead of behind it.
+                                // A marker a little above the day, so a jump leaves it some
+                                // room under the floating toolbar.
                                 Color.clear
-                                    .frame(height: barHeight)
+                                    .frame(height: 12)
                                     .alignmentGuide(.top) { $0[.bottom] }
                                     .id(Self.anchorID(day.day))
                                     .accessibilityHidden(true)
@@ -109,18 +129,6 @@ struct ContentView: View {
                                     .allowsHitTesting(false)
                             }
                             .transition(weekTransition)
-                    }
-                } header: {
-                    if !week.matches.isEmpty {
-                        DayStrip(week: week, selection: selection(in: week)) { day in
-                            jump(to: day, proxy: proxy)
-                        }
-                        .padding(.top, 8)
-                        .padding(.bottom, 4)
-                        .background(Palette.background)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                            barHeight = height
-                        }
                     }
                 }
             }
@@ -173,6 +181,8 @@ struct ContentView: View {
             window.setFrame(frame, display: true, animate: !reduceMotion)
         }
     }
+
+    private var hasDayBar: Bool { model.matchweek.map { !$0.matches.isEmpty } ?? false }
 
     private static func anchorID(_ day: Date) -> String { "day-\(Int(day.timeIntervalSince1970))" }
 
@@ -499,13 +509,11 @@ private struct DayGroup: View {
                 VStack(spacing: 0) {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, match in
                         if index > 0 {
-                            collapsed ? GroupSeparator(leading: 18, trailing: 16) : GroupSeparator()
+                            GroupSeparator()
                         }
                         if collapsed {
                             FixtureRow(match: match, style: .compact, favouriteID: model.favouriteID,
-                                       isStale: model.isStale(match)) { team, size in
-                                RemoteCrest(team: team, size: size)
-                            }
+                                       isStale: model.isStale(match), alignsWithRegular: true)
                             .frame(height: 34)
                             .contextMenu { MatchMenu(model: model, match: match) }
                         } else {
@@ -583,9 +591,7 @@ private struct InteractiveRow: View {
                    isExpanded: isExpanded,
                    isFocused: selectedMatch == match.id,
                    isStale: model.isStale(match),
-                   punch: model.punch(for: match)) { team, size in
-            RemoteCrest(team: team, size: size)
-        }
+                   punch: model.punch(for: match))
         .onHover { isHovered = $0 }
         .onTapGesture {
             selectedMatch = match.id
@@ -751,4 +757,25 @@ private struct WindowAccessor: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: NSView, context: Context) {}
+}
+
+/// Where the list meets the floating toolbar: the canvas colour fades out over a light
+/// blur, so rows slide under the glass instead of being cut off by a line.
+private struct ScrollEdgeFade: View {
+    var body: some View {
+        ZStack {
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0.55), .init(color: .clear, location: 1)],
+                                     startPoint: .top, endPoint: .bottom))
+            LinearGradient(stops: [.init(color: Palette.background, location: 0.35),
+                                   .init(color: Palette.background.opacity(0.6), location: 0.65),
+                                   .init(color: Palette.background.opacity(0), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+        }
+        .frame(height: 78)
+        .ignoresSafeArea(edges: .top)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
 }

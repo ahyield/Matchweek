@@ -33,7 +33,7 @@ private struct GeneralSettings: View {
             Section("Your club") {
                 HStack(spacing: 10) {
                     if let team = favouriteTeam {
-                        RemoteCrest(team: team, size: 20)
+                        ClubDot(team: team, size: 10)
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(model.favouriteName ?? "None")

@@ -67,13 +67,11 @@ struct MenuBarPanel: View {
                             ForEach(Array(section.matches.enumerated()), id: \.element.id) { index, match in
                                 if index > 0 { GroupSeparator(leading: 18, trailing: 16) }
                                 FixtureRow(match: match, style: .compact, clock: model.clock(for: match),
-                                           favouriteID: model.favouriteID, isStale: model.isStale(match)) { team, size in
-                                    RemoteCrest(team: team, size: size)
-                                }
+                                           favouriteID: model.favouriteID, isStale: model.isStale(match))
                                 .frame(height: 30)
                             }
                         }
-                        .groupSurface(radius: 9)
+                        .groupSurface(radius: 12)
                         if section.overflow > 0 {
                             Text("and \(section.overflow) more")
                                 .typeface(Typeface.meta(11.5))

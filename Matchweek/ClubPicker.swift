@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// "Pick your club": shown once at first launch and from Settings. The chips are the
-/// only custom part; the selection borrows the black plate.
+/// "Pick your club": shown once at first launch and from Settings. A plain list of clubs:
+/// a muted dot, the name, and a checkmark on the one you pick.
 struct ClubPicker: View {
     let model: MatchweekModel
     let done: () -> Void
@@ -64,18 +64,22 @@ struct ClubPicker: View {
             selection = team.id
         } label: {
             HStack(spacing: 9) {
-                KitDisc(kit: team.kit, size: 12)
+                ClubDot(team: team, size: 8)
                 Text(team.shortName)
-                    .typeface(Typeface.meta(12.5, weight: .medium))
+                    .typeface(Typeface.meta(12.5, weight: selected ? .medium : .regular))
                     .lineLimit(1)
                 Spacer(minLength: 0)
+                if selected {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Palette.focus)
+                }
             }
-            .foregroundStyle(selected ? Palette.plateInk : Palette.ink)
+            .foregroundStyle(Palette.ink)
             .padding(.horizontal, 10)
             .frame(height: 34)
             .background {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(selected ? Palette.plate : Palette.ink.opacity(0.0001))
+                Capsule().fill(selected ? Palette.segmentTrack : Palette.ink.opacity(0.0001))
             }
             .contentShape(Rectangle())
         }

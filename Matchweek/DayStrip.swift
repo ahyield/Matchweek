@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// The day bar: a jump bar drawn like a native segmented control. Tapping a day scrolls
-/// to it; the selection follows whichever day header is nearest the top.
-/// - one plate springs between segments and can be retargeted mid-flight;
+/// The day bar: a glass capsule floating at the bottom of the window. Tapping a day scrolls
+/// to it; scrolling never changes the selection.
+/// - one brighter lens springs between days and can be retargeted mid-flight;
 /// - a soft hover plate glides under the pointer;
 /// - press-and-drag scrubs the plate 1:1 with rubber-banded edges, and release projects
 ///   the gesture's momentum to pick the day it was heading for.
@@ -16,7 +16,7 @@ struct DayStrip: View {
     @State private var frames: [Date: CGRect] = [:]
     @State private var plateX: CGFloat = 0
     @State private var plateWidth: CGFloat = 0
-    @State private var plateHeight: CGFloat = 26
+    @State private var plateHeight: CGFloat = 30
     @State private var hoverX: CGFloat = 0
     @State private var hoverWidth: CGFloat = 0
     @State private var hoverVisible = false
@@ -80,8 +80,8 @@ struct DayStrip: View {
         .coordinateSpace(.named(Self.space))
         .gesture(scrub)
         .onContinuousHover(coordinateSpace: .named(Self.space), perform: hover)
-        .padding(2)
-        .background(Palette.segmentTrack, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .padding(4)
+        .floatingGlass(in: Capsule())
     }
 
     private var accessiblePicker: some View {
@@ -108,8 +108,8 @@ struct DayStrip: View {
                 }
                 .lineLimit(1)
                 .fixedSize()
-                .padding(.horizontal, 10)
-                .frame(maxWidth: .infinity, minHeight: 26)
+                .padding(.horizontal, 15)
+                .frame(minHeight: 30)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { frame in
                     frames[segment.day] = frame
                 }
@@ -119,7 +119,7 @@ struct DayStrip: View {
     }
 
     private var plateShape: some View {
-        RoundedRectangle(cornerRadius: 6, style: .continuous)
+        Capsule()
             .frame(width: max(plateWidth, 0), height: plateHeight)
             .scaleEffect(dragging && !reduceMotion ? 1.03 : 1)
             .offset(x: plateX)
@@ -127,20 +127,13 @@ struct DayStrip: View {
 
     private var selectionPlate: some View {
         plateShape
-            .foregroundStyle(Palette.segmentSelected)
-            .overlay {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(Palette.hairlineStrong, lineWidth: 0.5)
-                    .frame(width: max(plateWidth, 0), height: plateHeight)
-                    .scaleEffect(dragging && !reduceMotion ? 1.03 : 1)
-                    .offset(x: plateX)
-            }
-            .shadow(color: .black.opacity(dragging ? 0.16 : 0.08), radius: dragging ? 4 : 1, y: 1)
+            .foregroundStyle(Palette.lens)
+            .shadow(color: .black.opacity(dragging ? 0.16 : 0.1), radius: dragging ? 4 : 1.5, y: 1)
             .opacity(selection == nil || plateWidth == 0 ? 0 : 1)
     }
 
     private var hoverPlate: some View {
-        RoundedRectangle(cornerRadius: 6, style: .continuous)
+        Capsule()
             .fill(Palette.ink.opacity(0.05))
             .frame(width: max(hoverWidth, 0), height: plateHeight)
             .offset(x: hoverX)

@@ -360,16 +360,16 @@ final class MatchweekModel {
     private func celebrate(_ match: Match, side: GoalSide, scorer: ScorerLine?, was: Match) {
         let event = GoalEvent(side: side, scorer: scorer,
                               homeBefore: was.homeTeam.score ?? 0, awayBefore: was.awayTeam.score ?? 0)
-        withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.32)) { goals[match.id] = event }
+        withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.34)) { goals[match.id] = event }
         lastGoal = (match.id, .now)
         if shouldAlertGoal(in: match, scorer: scorer) {
             GoalNotifier.goal(match: match, side: side, scorer: scorer, sound: playSound)
         }
         let hold = current.flatMap { spotlight(in: $0)?.id == match.id ? 3.4 : nil } ?? 2.4
         Task { [weak self] in
-            try? await Task.sleep(for: .seconds(0.32 + hold))
+            try? await Task.sleep(for: .seconds(0.34 + hold))
             guard let self, self.goals[match.id]?.id == event.id else { return }
-            withAnimation(.timingCurve(0.6, 0, 0.8, 0.2, duration: 0.32)) {
+            withAnimation(.timingCurve(0.6, 0, 0.8, 0.2, duration: 0.34)) {
                 _ = self.goals.removeValue(forKey: match.id)
                 self.punches[match.id] = UUID()
             }

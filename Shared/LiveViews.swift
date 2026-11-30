@@ -95,18 +95,19 @@ struct CountdownText: View {
 
 // MARK: - Goal
 
-/// The scoring club's kit fills the fixture; a black capsule carries "Goal" and the scorer.
+/// A frosted veil over the fixture; a black capsule carries "Goal" and the scorer.
 struct GoalBanner: View {
     let team: Team
     var scorer: ScorerLine? = nil
 
     var body: some View {
         ZStack {
-            KitFill(kit: team.kit, stripeWidth: 8)
+            Rectangle().fill(.ultraThinMaterial)
+            Palette.surface.opacity(0.7)
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(scorer?.isOwnGoal == true ? "Own goal" : "Goal")
                     .typeface(Typeface.meta(15, weight: .semibold))
-                Text(scorer?.name ?? team.shortName)
+                Text(scorer?.text ?? team.shortName)
                     .typeface(Typeface.meta(13))
                     .opacity(0.7)
             }

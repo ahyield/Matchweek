@@ -7,25 +7,25 @@ Built with SwiftUI and WidgetKit. No accounts, no API keys, no third-party code.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png">
-    <img src="docs/screenshot.png" width="460" alt="Matchweek showing Matchweek 12: a day bar with Friday, Saturday and Today, Saturday's results as compact rows, Arsenal 1–2 Man City live in the raised spotlight card with its scorers and goal ticks, and today's full-time results in a grouped list with thin kit edges">
+    <img src="docs/screenshot.png" width="460" alt="Matchweek showing Matchweek 12: a day bar with Friday, Saturday and Today, Saturday's results as compact rows, Arsenal 1–2 Man City live in the raised spotlight card with its scorers and goal ticks, and today's full-time results in a grouped list">
   </picture>
 </p>
 
 ## Features
 
-**One typeface, one accent, one black plate.** Each day is a quiet grouped list. Scores sit on a black plate, live play is the only thing in red, and each club shows as a thin edge in its real home kit, stripes included.
+**Liquid Glass, used the way Apple intends.** Controls float as glass: the toolbar capsules, the day bar, popovers and widgets. Content stays solid: each day is a quiet grouped list, scores sit on one black plate, live play is the only thing in red, and each club is a small muted dot in its kit colour.
 
-**Today first.** The window opens sized to the whole matchweek, with today selected and softly highlighted. The day bar under the header jumps between matchdays and pins under the toolbar as you scroll. Days that are finished collapse to compact results.
+**Today first.** The window opens sized to the whole matchweek, with today selected and softly highlighted. The day bar floats as a glass capsule at the bottom of the window and jumps between matchdays, and the list fades softly under the toolbar as you scroll. Days that are finished collapse to compact results.
 
 **Your club.** Pick a club and its games get the spotlight, the menu bar, the small widget and goal alerts.
 
-**Spotlight.** The one raised card: your club's game, else the only live game, else the next kickoff with a countdown. It shows scorers and a 90-minute rail with each goal marked in the scoring club's colour.
+**Spotlight.** The one raised card: your club's game, else the only live game, else the next kickoff with a countdown. It shows scorers and a 90-minute rail with each goal marked.
 
 **Live, without hammering the API.** Live games refresh every 30 seconds and the match clock keeps ticking between refreshes. Stoppage time reads as broadcasters show it (45+2′, 90+4′). If the feed goes quiet for a minute, live marks turn grey and the clock stops, so stale scores never look current.
 
-**Goals.** The scoring club's kit wipes across the fixture with the scorer's name, then the new score lands on the plate with a small punch.
+**Goals.** A frosted veil wipes across the fixture from the scoring side with the scorer's name, then the new score lands on the plate with a small punch.
 
-**Match details.** Click any game for a goal timeline (home goals above the line, away below), the half-time score, kickoff, attendance and ground.
+**Match details.** Click any game for a goal timeline (home goals above the line as filled dots, away goals below as open dots), the half-time score, kickoff, attendance and ground.
 
 **Notifications.** Score in the title, scorer in the body ("Goal, Szoboszlai 5′. Liverpool lead."). Kick-off, half-time and full-time alerts for your club. Each match is its own thread.
 
@@ -87,8 +87,6 @@ The app reads the public JSON API behind premierleague.com:
 | `/api/v1/matches/{id}/lineups` | Player names for those IDs |
 | `/api/v1/matches/{id}/timeline` | When each half kicked off, for the live clock |
 
-Club crests load from `resources.premierleague.com`.
-
 There is no "current matchweek" endpoint, so the app finds it: a week counts as over once nothing in it is live and about 18 hours have passed since its last kickoff. A binary search over weeks 1 to 38 finds the first week that isn't over (about five requests), and the answer is remembered in the shared app group so later launches, and the widget, usually need one or two. Rearranged fixtures played weeks away from the rest of their round are ignored, so one postponed game can't pin the app to an old week.
 
 The season and competition are constants at the top of `Shared/PremierLeagueAPI.swift`.
@@ -142,15 +140,15 @@ Shared/                   Compiled into both targets
 Config/                   Entitlements and Info.plists
 ```
 
-Club kit colours and patterns live in `Shared/Theme.swift`. A club that isn't listed (after promotion, say) falls back to grey with the first three letters of its name until you add it.
+Club kit colours (used for the club dots) live in `Shared/Theme.swift`. A club that isn't listed (after promotion, say) falls back to grey with the first three letters of its name until you add it.
 
 ## Disclaimer
 
-This is an unofficial personal project. It is not affiliated with, endorsed by, or connected to the Premier League. Match data, club names and crests belong to their respective owners and are loaded from the Premier League's public website endpoints, which may change or stop working at any time.
+This is an unofficial personal project. It is not affiliated with, endorsed by, or connected to the Premier League. Match data and club names belong to their respective owners and are loaded from the Premier League's public website endpoints, which may change or stop working at any time.
 
 ## License
 
-MIT. See [LICENSE](LICENSE). The license covers this app's source code only, not the Premier League's data, club names or crests.
+MIT. See [LICENSE](LICENSE). The license covers this app's source code only, not the Premier League's data or club names.
 
 The bundled [Geist](https://github.com/vercel/geist-font) typeface is © The Geist Project Authors and licensed under the SIL Open Font License 1.1 (`Shared/Fonts/Geist-OFL.txt`).
 

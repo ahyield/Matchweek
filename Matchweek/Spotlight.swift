@@ -43,9 +43,6 @@ struct SpotlightCard: View {
         .padding(.horizontal, 40)
         .padding(.top, 18)
         .padding(.bottom, 20)
-        .background {
-            KitEdges(home: match.homeTeam.kit, away: match.awayTeam.kit, width: 5, stripeWidth: 3)
-        }
         .overlay {
             if let goal {
                 GoalBanner(team: goal.side == .home ? match.homeTeam : match.awayTeam, scorer: goal.scorer)
@@ -91,8 +88,8 @@ struct SpotlightCard: View {
     private func club(_ team: Team, lines: [ScorerLine]) -> some View {
         let lost = match.loser?.id == team.id
         return VStack(spacing: 10) {
-            RemoteCrest(team: team, size: 34)
             HStack(spacing: 6) {
+                ClubDot(team: team, size: 8)
                 Text(team.shortName)
                     .typeface(Typeface.team(14, lost: lost))
                     .foregroundStyle(lost ? Palette.inkTertiary : Palette.ink)
@@ -119,7 +116,7 @@ struct SpotlightCard: View {
 }
 
 /// 90 minutes as a rail: played time fills in, half-time is notched, and each goal is a
-/// tick in the scoring club's colour. Runs on the locally ticking clock between polls.
+/// small grey tick. Runs on the locally ticking clock between polls.
 private struct MatchProgress: View {
     let match: Match
     let clock: LiveClock?
@@ -145,8 +142,7 @@ private struct MatchProgress: View {
                             .offset(x: geo.size.width / 2)
                         ForEach(ticks, id: \.offset) { tick in
                             Circle()
-                                .fill(tick.colour)
-                                .overlay(Circle().strokeBorder(Palette.hairlineStrong, lineWidth: 0.5))
+                                .fill(Palette.inkTertiary)
                                 .frame(width: 5, height: 5)
                                 .offset(x: geo.size.width * tick.position - 2.5, y: -6.5)
                         }
@@ -169,10 +165,8 @@ private struct MatchProgress: View {
         .accessibilityHidden(true)
     }
 
-    private var ticks: [(offset: Int, position: CGFloat, colour: Color)] {
+    private var ticks: [(offset: Int, position: CGFloat)] {
         guard let scorers else { return [] }
-        let home = scorers.home.map { (CGFloat($0.minuteValue) / 90, match.homeTeam.kit.primary) }
-        let away = scorers.away.map { (CGFloat($0.minuteValue) / 90, match.awayTeam.kit.primary) }
-        return (home + away).enumerated().map { ($0.offset, $0.element.0, $0.element.1) }
+        return (scorers.home + scorers.away).enumerated().map { ($0.offset, CGFloat($0.element.minuteValue) / 90) }
     }
 }
