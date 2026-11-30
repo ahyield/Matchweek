@@ -5,10 +5,8 @@ A calm, native macOS app for following the Premier League: today's games, live s
 Built with SwiftUI and WidgetKit. No accounts, no API keys, no third-party code.
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png">
-    <img src="docs/screenshot.png" width="560" alt="Matchweek showing Matchweek 12: glass toolbar capsules, Friday, Saturday and Sunday results as quiet grouped lists with a black score plate and a muted dot for each club, and the floating glass day bar at the bottom with Sun 29 selected">
-  </picture>
+  <img src="docs/screenshot.png" width="400" alt="Matchweek in light mode showing Matchweek 12: glass toolbar capsules, Friday, Saturday and Sunday results as quiet grouped lists with a black score plate and a muted dot for each club, and the floating glass day bar at the bottom with Sun 29 selected">
+  <img src="docs/screenshot-dark.png" width="400" alt="The same Matchweek 12 window in dark mode">
 </p>
 
 ## Features
