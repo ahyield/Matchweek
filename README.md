@@ -7,7 +7,7 @@ Built with SwiftUI and WidgetKit. No accounts, no API keys, no third-party code.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png">
-    <img src="docs/screenshot.png" width="460" alt="Matchweek showing Matchweek 12: a day bar with Friday, Saturday and Today, Saturday's results as compact rows, Arsenal 1–2 Man City live in the raised spotlight card with its scorers and goal ticks, and today's full-time results in a grouped list">
+    <img src="docs/screenshot.png" width="560" alt="Matchweek showing Matchweek 12: glass toolbar capsules, Friday, Saturday and Sunday results as quiet grouped lists with a black score plate and a muted dot for each club, and the floating glass day bar at the bottom with Sun 29 selected">
   </picture>
 </p>
 
